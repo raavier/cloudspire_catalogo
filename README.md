@@ -3,6 +3,7 @@
 App pessoal, de acesso restrito: catálogo de um jogo de tabuleiro. Este repositório tem só o código; imagens e textos ficam num repositório privado.
 
 - `index.html`, `estilo.css`, `app.js`: as telas, sem dependências. O endereço (`#/peca/177`, `#/faccoes/Keel`…) diz qual mostrar.
+- Os textos aparecem em português (campos `pt` dos dados); o botão "Ver o original em inglês" troca, e a escolha fica no aparelho.
 - `nucleo.js`: lê `catalogo.json` e as imagens do repositório privado e guarda no aparelho.
 - `conta.js`: criar conta e entrar.
 

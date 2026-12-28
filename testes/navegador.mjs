@@ -49,6 +49,11 @@ await visita(p,['cenarios']);
 assert.equal(await p.$$eval('.lista>li',l=>l.length),C.cenarios.length);
 for(const[r,n]of[['peca/177','minion'],['peca/170','spire'],['peca/34','reliquia'],['peca/513','ilha'],['faccoes','faccoes'],['faccoes/Keel','faccao'],['talentos','talentos'],['regras','regras'],['cenarios','cenarios']]){await p.evaluate(h=>{location.hash='#/'+h;scrollTo(0,0)},r);await foto(p,n)}
 await p.evaluate(()=>{location.hash='#/peca/177'});await p.waitForSelector('.cartao>img[src]');await p.click('.cartao>img');await p.waitForSelector('#zoom:not([hidden])');await p.keyboard.press('Escape');assert(await p.isHidden('#zoom'));
+// português por padrão, original a pedido, e a escolha fica guardada
+const tt=C.talentos.Armored;await p.evaluate(()=>{location.hash='#/talentos/Armored'});await p.waitForFunction(x=>document.querySelector('.cartao p')?.textContent===x,tt.pt);
+await p.click('.lingua');assert.equal(await p.textContent('.cartao p'),tt.texto);await p.reload();await p.waitForSelector('.lingua');assert.equal(await p.textContent('.cartao p'),tt.texto);
+await p.click('.lingua');assert.equal(await p.textContent('.cartao p'),tt.pt);
+await p.evaluate(()=>{location.hash='#/peca/177'});
 // recarregar usa o que ficou guardado
 await p.reload();await p.waitForSelector('.cartao>img[src]');const antes=pedidos;await p.reload();await p.waitForSelector('.cartao>img[src]');assert.equal(pedidos,antes,'a imagem foi baixada de novo');
 const g=await abre(1280,900);await entra(g);await foto(g,'pc_pecas');await g.evaluate(()=>{location.hash='#/faccoes/Brawnen'});await foto(g,'pc_faccao');await g.evaluate(()=>{location.hash='#/peca/177'});await foto(g,'pc_minion');

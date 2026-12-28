@@ -20,7 +20,7 @@ function preparar(){
  I=[
   ...C.pecas.map(p=>{const[a,b]=p.conjunto.includes(': ')?p.conjunto.split(': '):['',p.conjunto];
    return junta(p,{nome:[...new Set(p.lados.map(l=>l.nome))].join(' / '),familia:FAMILIA(p.tipo),rotulo:UM[p.tipo],conjunto:b,origem:a,img:p.lados[0].img,textos:p.lados.flatMap(l=>l.talentos.map(nomeTal))})}),
-  ...C.cartas.map(c=>junta(c,{nome:c.nome,familia:c.tipo,rotulo:UM[c.tipo],conjunto:c.conjunto,img:c.img,textos:c.texto})),
+  ...C.cartas.map(c=>junta(c,{nome:c.nome,familia:c.tipo,rotulo:UM[c.tipo],conjunto:c.conjunto,img:c.img,textos:[...c.texto,...c.pt||[]]})),
   ...C.ilhas.map(c=>junta(c,{nome:'Ilha '+c.numero,familia:'ilha',rotulo:'Ilha',conjunto:c.conjunto,img:c.img})),
   ...C.earthscapes.map(c=>junta(c,{nome:'Earthscape '+c.numero,familia:'earthscape',rotulo:'Earthscape',conjunto:c.conjunto,img:c.img})),
   ...C.dados.map(c=>junta(c,{nome:c.nome,familia:'dado',rotulo:'Dado',conjunto:c.dono==='Todos'?'Base':c.dono,img:c.img,textos:c.faces})),
@@ -29,14 +29,17 @@ function preparar(){
  const ordem=i=>{const n=C.faccoes.findIndex(f=>f.nome===i.conjunto);return TIPOS.findIndex(([t])=>t===i.familia)<5?(i.origem||n<0?50:n):60};
  I=I.map((i,n)=>[ordem(i),n,i]).sort((a,b)=>a[0]-b[0]||a[1]-b[1]).map(x=>x[2]);
  PORID=new Map(I.map(i=>[i.id,i]));
- TALENTOS=Object.entries(C.talentos).map(([nome,t])=>({nome,...t,busca:norm([nome,t.nome_antigo,t.texto].join(' '))})).sort((a,b)=>a.nome.replace(/^# /,'').localeCompare(b.nome.replace(/^# /,'')));
+ TALENTOS=Object.entries(C.talentos).map(([nome,t])=>({nome,...t,busca:norm([nome,t.nome_antigo,t.texto,t.pt].join(' '))})).sort((a,b)=>a.nome.replace(/^# /,'').localeCompare(b.nome.replace(/^# /,'')));
  USO=new Map();for(const i of I)if(i.dado.lados)for(const n of new Set(i.dado.lados.flatMap(l=>l.talentos.map(t=>t.nome))))USO.set(n,[...USO.get(n)||[],i])}
 
 /* ---------- pedaços ---------- */
 const SELOS={ataque:'ataque',alcance:'alcance','fortificação':'fortificação',P:'planície',F:'floresta',M:'montanha',W:'água'};
 /** Texto com os ícones impressos, que vêm como [ataque], [P]…, trocados por selos. */
 const rico=s=>s.split(/(\[[^\]]{1,20}\])/).map(x=>{const m=/^\[(.+)\]$/.exec(x);return m?el('span',{class:'selo '+(SELOS[m[1]]||'')},SELOS[m[1]]||m[1]):x});
-const txt=s=>el('p',{lang:'en'},rico(s));
+/** Texto impresso: em português, ou no original se a pessoa pediu. Sem tradução, sai o original. */
+let original=localStorage.cs_original==='1';
+const txt=(en,pt)=>pt&&!original?el('p',{},rico(pt)):el('p',{lang:'en'},rico(en));
+const trocaLingua=()=>el('button',{class:'chip lingua',onclick(){original=!original;localStorage.cs_original=original?'1':'';const y=scrollY;mostra();scrollTo(0,y);$('.lingua')?.focus({preventScroll:true})}},original?'Ver em português':'Ver o original em inglês');
 const celula=i=>el('a',{class:'cel',href:rota('peca',i.id)},imagem(i.img,'p'),el('span',{},i.nome,el('small',{},i.rotulo+(i.conjunto==='Base'?'':' · '+i.conjunto))));
 const grade=l=>el('div',{class:'grade'},l.map(celula));
 const foto=(img,alt)=>imagem(img,'m',{alt,onclick:()=>amplia(img,alt)});
@@ -46,7 +49,7 @@ const chips=(ops,atual,muda,rola)=>el('div',{class:'chips'+(rola?' rola':'')},op
 const seletor=(rot,ops,atual,muda)=>{const s=el('select',{'aria-label':rot,onchange(){muda(this.value)}},ops.map(o=>o.itens?el('optgroup',{label:o.nome},o.itens.map(v=>el('option',{value:v},v))):el('option',{value:o[0]},o[1])));s.value=atual;return s};
 /** Campo de busca que só redesenha a lista, para o teclado não fechar. */
 const buscador=(rot,v,muda)=>{const e=el('input',{type:'search',placeholder:rot,'aria-label':rot,oninput(){muda(this.value)}});e.value=v;return e};
-const definicao=(nome,rotulo,nivel='b')=>{const t=C.talentos[nome];return el('div',{class:'tal'},el(nivel,{},el('a',{href:rota('talentos',nome)},rotulo||nome)),t&&txt(t.texto))};
+const definicao=(nome,rotulo,nivel='b')=>{const t=C.talentos[nome];return el('div',{class:'tal'},el(nivel,{},el('a',{href:rota('talentos',nome)},rotulo||nome)),t&&txt(t.texto,t.pt))};
 
 /* ---------- peças ---------- */
 const F={tipo:'',conjunto:'',busca:'',max:60};
@@ -80,15 +83,15 @@ function telaPeca(id){
  const i=PORID.get(+id);if(!i)return[el('h1',{},'Peça não encontrada'),el('a',{href:'#/'},'Ver todas as peças')];
  const d=i.dado,f=C.faccoes.find(f=>f.nome===i.conjunto),duv=C.duvidas.filter(x=>x.id===String(i.id));
  const corpo=()=>{switch(i.familia){
-  case'relíquia':return el('div',{class:'lados um'},el('div',{class:'cartao'},foto(d.img,d.nome),el('dl',{class:'fatos'},el('dt',{},'Duração'),el('dd',{},DURACAO[d.duracao]||d.duracao),el('dt',{},'Solo e co-op'),el('dd',{},d.solo?'Pode ser usada':'Fica de fora')),d.texto.map(txt)));
-  case'evento':return el('div',{class:'lados um'},el('div',{class:'cartao'},foto(d.img,d.nome),el('dl',{class:'fatos'},el('dt',{},'Fase'),el('dd',{},d.fase)),d.texto.map(txt)));
+  case'relíquia':return el('div',{class:'lados um'},el('div',{class:'cartao'},foto(d.img,d.nome),el('dl',{class:'fatos'},el('dt',{},'Duração'),el('dd',{},DURACAO[d.duracao]||d.duracao),el('dt',{},'Solo e co-op'),el('dd',{},d.solo?'Pode ser usada':'Fica de fora')),d.texto.map((x,n)=>txt(x,d.pt?.[n]))));
+  case'evento':return el('div',{class:'lados um'},el('div',{class:'cartao'},foto(d.img,d.nome),el('dl',{class:'fatos'},el('dt',{},'Fase'),el('dd',{},d.fase)),d.texto.map((x,n)=>txt(x,d.pt?.[n]))));
   case'ilha':return el('div',{class:'lados um'},el('div',{class:'cartao'},foto(d.img,i.nome),hexes([d.centro,...d.anel,...d.pontas]),el('p',{class:'peq'},'Hex do centro: '+d.centro.terreno+(d.centro.well?', com Source well':''))));
   case'earthscape':return el('div',{class:'lados um'},el('div',{class:'cartao'},foto(d.img,i.nome),hexes(d.hexes)));
   case'dado':return el('div',{class:'lados um'},el('div',{class:'cartao'},foto(d.img,'Faces do dado '+d.nome),faces(d)));
   case'apoio':return el('div',{class:'lados'},[...new Set(d.img)].map(x=>el('div',{class:'cartao'},foto(x,i.nome))));
   default:return el('div',{class:'lados'+(d.lados.length>1?'':' um')},d.lados.map(l=>lado(l,d,d.lados.reduce((s,x)=>s+(x.capacidade||0),0))))}};
  return[el('h1',{},i.nome),el('p',{class:'peq'},[i.rotulo,i.origem,i.conjunto].filter((x,n,l)=>x&&l.indexOf(x)===n).join(' · '),d.terreno_landmark?' · '+d.terreno_landmark:'',d.lados?(d.qtd==null?' · quantidade na caixa desconhecida':` · ${d.qtd} na caixa`):''),
-  duv.map(x=>el('p',{class:'aviso'},x.duvida)),corpo(),f&&el('p',{},el('a',{href:rota('faccoes',f.nome)},'Ver a facção '+f.nome))]}
+  duv.map(x=>el('p',{class:'aviso'},x.duvida)),(d.texto||d.lados?.some(l=>l.talentos.length))&&trocaLingua(),corpo(),f&&el('p',{},el('a',{href:rota('faccoes',f.nome)},'Ver a facção '+f.nome))]}
 const faces=d=>{const n=new Map();for(const f of d.faces)n.set(f,(n.get(f)||0)+1);return el('div',{class:'faces'},[...n].map(([f,q])=>el('span',{},f==='-'?'sem valor':f,q>1?` ×${q}`:'')))};
 
 /* ---------- facções ---------- */
@@ -97,23 +100,23 @@ function telaFaccao(nome){
  const f=C.faccoes.find(x=>x.nome===nome);if(!f)return telaFaccoes();
  const suas=I.filter(i=>i.conjunto===nome&&!i.origem&&i.dado.lados),dados=C.dados.filter(d=>d.dono===nome),cen=C.cenarios.filter(c=>c.faccoes.includes(nome)),x=C.regras.faccoes_excecoes[nome];
  const img=k=>{const p=PORID.get(f.pecas[k]);return foto(p.img,p.nome)};
- return[el('h1',{},nome),el('div',{class:'cabfac'},img('fortaleza'),img('folha')),
+ return[el('h1',{},nome),trocaLingua(),el('div',{class:'cabfac'},img('fortaleza'),img('folha')),
   x&&sec('O que muda com ela',el('p',{},x)),
-  sec('Fortaleza '+f.pecas.fortaleza_numero,el('div',{class:'estr'},f.estruturas.map(e=>el('div',{class:'cartao'},el('h3',{},e.nome),e.avancos.map(a=>el('div',{class:'av'},el('b',{},`${a.codigo||a.nivel}. ${a.nome}`),el('span',{class:'num source'},el('b',{},String(a.custo)),'Source'),txt(a.texto))))))),
+  sec('Fortaleza '+f.pecas.fortaleza_numero,el('div',{class:'estr'},f.estruturas.map(e=>el('div',{class:'cartao'},el('h3',{},e.nome),e.avancos.map(a=>el('div',{class:'av'},el('b',{},`${a.codigo||a.nivel}. ${a.nome}`),el('span',{class:'num source'},el('b',{},String(a.custo)),'Source'),txt(a.texto,a.pt))))))),
   ...[['hero','Heróis'],['minion','Minions'],['spire','Spires']].map(([t,r])=>{const l=suas.filter(i=>i.familia===t);return l.length&&sec(r,grade(l))}),
   dados.length&&sec('Dados',dados.map(d=>el('div',{class:'tal'},el('b',{},el('a',{href:rota('peca',d.id)},d.nome)),faces(d)))),
-  el('section',{},el('details',{},el('summary',{},'Texto da folha da facção'),txt(f.introducao))),
+  el('section',{},el('details',{},el('summary',{},'Texto da folha da facção'),original||!f.pt?txt(f.introducao):f.pt.map(x=>txt('',x)))),
   cen.length&&sec('Cenários',listaCen(cen))].filter(Boolean)}
 
 /* ---------- talentos ---------- */
 let buscaT='';
 function telaTalentos(nome){
  if(nome){const t=C.talentos[nome];if(t){const l=USO.get(nome)||[];
-  return[el('h1',{},nome),t.nome_antigo&&el('p',{class:'peq'},'Antes se chamava '+t.nome_antigo),el('div',{class:'cartao'},txt(t.texto)),
-   t.texto_ia&&sec('Quando é a IA que controla',el('div',{class:'cartao'},txt(t.texto_ia))),
+  return[el('h1',{},nome),t.nome_antigo&&el('p',{class:'peq'},'Antes se chamava '+t.nome_antigo),trocaLingua(),el('div',{class:'cartao'},txt(t.texto,t.pt)),
+   t.texto_ia&&sec('Quando é a IA que controla',el('div',{class:'cartao'},txt(t.texto_ia,t.pt_ia))),
    l.length&&sec(`Quem tem (${l.length})`,grade(l)),el('p',{},el('a',{href:'#/talentos'},'Todos os talentos'))].filter(Boolean)}}
  const lista=el('div'),desenha=()=>{const l=TALENTOS.filter(t=>norm(buscaT).split(/\s+/).every(p=>t.busca.includes(p)));lista.replaceChildren(el('p',{class:'peq',role:'status'},l.length+(l.length===1?' talento':' talentos')),...l.map(t=>definicao(t.nome)))};desenha();
- return[el('h1',{},'Talentos'),buscador('Buscar talento ou texto',buscaT,v=>{buscaT=v;desenha()}),lista]}
+ return[el('h1',{},'Talentos'),trocaLingua(),buscador('Buscar talento ou texto',buscaT,v=>{buscaT=v;desenha()}),lista]}
 
 /* ---------- regras ---------- */
 const ALG={movimento_minion:'Movimento dos minions',dano_em_spire:'Dano em spire',dano_em_unidade:'Dano em unidade',retaliacao:'Retaliação',ordem_da_derrota:'Quando algo é derrotado',subir_de_nivel:'Herói sobe de nível',influencia:'Influência',earthscape:'Pôr um earthscape',custo_melhoria:'Custo das melhorias',fim_de_jogo:'Fim do jogo'};
