@@ -3,7 +3,7 @@
 import { Partida } from './motor/partida.js';
 import { cr, hexesDaIlha, nomeHex } from './motor/mapa.js';
 
-const $ = s => document.querySelector(s), VERSAO = 1, GUARDA = 'cs_partida', MELHOR = 'cs_melhor';
+const $ = s => document.querySelector(s), VERSAO = 1, GUARDA = 'cs_partida', MELHOR = 'cs_melhor', NOMES = 'cs_nomes';
 function por(e, p, f) { for (const [k, v] of Object.entries(p || {})) { if (v == null || v === false) continue; if (k.startsWith('on')) e[k] = v; else e.setAttribute(k, v === true ? '' : v); } e.append(...f.flat(5).filter(x => x != null && x !== false && x !== '')); return e; }
 const el = (t, p, ...f) => por(document.createElement(t), p, f), sv = (t, p, ...f) => por(document.createElementNS('http://www.w3.org/2000/svg', t), p, f);
 const poe = (e, ...f) => { e.replaceChildren(); return por(e, null, f); };
@@ -69,8 +69,11 @@ function mapa() {
   const s = $('#mapa');
   if (!camada.fundo) { s.append(sv('defs', {}, sv('clipPath', { id: 'redondo' }, sv('circle', { r: 62 })))); for (const n of ['fundo', 'pecas', 'nomes', 'alvos']) s.append(camada[n] = sv('g', { id: 'c_' + n })); }
   const b = P.config.semente + ':' + P.camadas.length; if (b !== base) { base = b; camada.fundo.replaceChildren(...fundo()); camada.nomes.replaceChildren(...[...P.hexes.keys()].map(h => sv('text', { transform: em(h) + ' translate(0 -68)' }, nomeHex(h)))); }
-  camada.pecas.replaceChildren(...pecas()); camada.alvos.replaceChildren(...alvos());
+  nomes(); camada.pecas.replaceChildren(...pecas()); camada.alvos.replaceChildren(...alvos());
 }
+/** Coordenadas ligadas ou não; a escolha fica no aparelho. */
+const comNomes = () => localStorage.getItem(NOMES) !== '0';
+function nomes() { const v = comNomes(); camada.nomes.toggleAttribute('hidden', !v); $('[data-c=nomes]').setAttribute('aria-pressed', String(v)); }
 function enquadra() { const t = [...P.hexes.keys()].map(xy), x = t.map(p => p[0]), y = t.map(p => p[1]), a = Math.min(...x) - 130, b = Math.min(...y) - 260; vista = { x: a, y: b, w: Math.max(...x) + 130 - a, h: Math.max(...y) + 260 - b }; ve(); }
 function ve() { $('#mapa').setAttribute('viewBox', [vista.x, vista.y, vista.w, vista.h].map(n => n.toFixed(1)).join(' ')); $('#mapa').style.setProperty('--nh', Math.min(34, Math.max(13, 11.5 * escala())).toFixed(1) + 'px'); } // o nome dos hexes fica do mesmo tamanho na tela
 const escala = () => { const r = $('#mapa').getBoundingClientRect(); return Math.max(vista.w / r.width, vista.h / r.height); };
@@ -91,7 +94,7 @@ function zoom(f, p) { const w = Math.min(9000, Math.max(450, vista.w * f)), k = 
   m.onclick = e => { if (andou > 9) return; const h = hexDe(e); if (h) toca(h); };
   m.oncontextmenu = e => { e.preventDefault(); const h = hexDe(e); if (h) fichaDoHex(h); };
   m.onkeydown = e => { const h = e.target.dataset?.h; if (h && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); toca(h); } };
-  $('#cam').onclick = e => { const c = e.target.dataset.c; if (c === 'mais') zoom(1 / 1.3); else if (c === 'menos') zoom(1.3); else if (c) enquadra(); };
+  $('#cam').onclick = e => { const c = e.target.dataset.c; if (c === 'mais') zoom(1 / 1.3); else if (c === 'menos') zoom(1.3); else if (c === 'centro') enquadra(); else if (c === 'nomes') { localStorage.setItem(NOMES, comNomes() ? '0' : '1'); nomes(); } };
 }
 
 // ---- fichas e textos
