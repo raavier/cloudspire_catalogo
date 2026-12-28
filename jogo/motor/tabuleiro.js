@@ -1,0 +1,78 @@
+import { Nucleo } from './nucleo.js';
+import { vizinhos, alcance, TERRENO, nomeHex } from './mapa.js';
+export const LADO = { eu: 'ia', ia: 'eu' };
+export const SINAL = { ataque: 'ataque', alcance: 'alcance', 'fortificação': 'fortificação' };
+export const MELHORIAS = Object.keys(SINAL);
+
+/** O que está na mesa e as perguntas sobre ela. Nada aqui muda o estado. */
+export class Tabuleiro extends Nucleo {
+  peca(id) { return this.pecas.get(id); }
+  face(x) { return this.peca(x.peca).lados[x.lado]; }
+  nome(x) { return this.face(x).nome + (this.face(x).promovido ? '★' : ''); }
+  onde(x) { return `${this.nome(x)} (${nomeHex(x.h)})`; }
+  talento(x, n) {
+    const t = this.face(x).talentos?.find(t => t.nome === n) || (x.equip && this.peca(x.equip).lados[0].talentos.find(t => t.nome === n));
+    if (!t) return null;
+    return n === 'Flying' && x.grupo?.length && x.dono !== 'ia' ? null : t;
+  }
+  tem(x, n) { return !!this.talento(x, n); }
+  conta(x, tipo) { return x.melhorias.filter(m => m === tipo).length; }
+  heroi(u) { return this.peca(u.peca).tipo === 'hero'; }
+  ataque(u, contra) {
+    if (this.tem(u, 'Fair Fight')) return contra?.melhorias && !contra.spire && !this.tem(contra, 'Fair Fight') ? this.ataque(contra) : 0;
+    const a = this.face(u).ataque; return a == null ? 0 : a + this.conta(u, 'ataque');
+  }
+  movimento(u) { return this.face(u).movimento ?? u.roost ?? 0; }
+  terreno(u) { return Math.max(0, TERRENO.indexOf(this.face(u).terreno)); }
+  /** Até onde a ficha ataca, em hexes. */
+  alcanceDe(x) { return x.spire ? 1 + this.conta(x, 'alcance') : this.tem(x, '# Range') ? this.talento(x, '# Range').valor + this.conta(x, 'alcance') : 1; }
+  resistencia(u) { return u.vida + this.conta(u, 'fortificação'); }
+  capacidade(x) { return this.face(x).capacidade ?? 0; }
+
+  spireEm(h) { return this.spires.find(s => s.h === h); }
+  marcoEm(h) { return this.marcos.find(m => m.h === h); }
+  unidadeEm(h) { return this.unidades.find(u => u.h === h && !u.poleiro); }
+  livre(h) { return !this.spireEm(h) && !this.marcoEm(h) && !this.unidadeEm(h); }
+  ativas(dono) { return this.unidades.filter(u => u.dono === dono && !(this.fogueira[dono] && this.heroi(u))); }
+  inimigo(a, b) { return a !== b; }
+  gate(l) { return this.gates[l].h; }
+  hexes3() { return this._d ??= new Map(); }
+  /** Distância em hexes, sem contar por onde é céu. Serve para alcance e proximidade. */
+  dist(a, b) {
+    const c = this.hexes3(); if (!c.has(a)) c.set(a, alcance(a, h => this.hexes.has(h)));
+    return c.get(a).get(b) ?? Infinity;
+  }
+  andavel(u, h) { const x = this.hexes.get(h); return !!x && x.t >= 0 && x.t <= this.terreno(u); }
+  /** Função que diz a distância de um hex à marca pelo terreno da unidade, passando por unidades de facção, mas não por spires nem landmarks. */
+  ateMarca(u, marca) {
+    const d = alcance(marca, h => this.andavel(u, h) && !this.spireEm(h) && !this.marcoEm(h) && this.unidadeEm(h)?.dono !== 'neutro');
+    return h => d.get(h) ?? 1 + Math.min(Infinity, ...vizinhos(h).map(v => d.get(v) ?? Infinity));
+  }
+  marcaDe(u) {
+    if (u.dono === 'eu') return this.gate('ia');
+    const k = this.heroi(u) && this.unidades.find(x => x.dono === 'eu' && this.nomeBase(x) === this.cen.heroi_ia.marca);
+    if (k && this.ateMarca(u, k.h)(u.h) < Infinity) return k.h;
+    return this.gate('eu');
+  }
+  nomeBase(x) { return this.peca(x.peca).lados[0].nome; }
+
+  /** Grupos de hexes (ilhas e earthscapes que estendem o mapa) em que `eu` tem influência. */
+  influencia() {
+    const com = new Set(this.spires.filter(s => s.dono === 'eu').map(s => this.hexes.get(s.h).g).filter(g => !g.startsWith('f'))), tudo = new Set(com);
+    for (const v of vizinhos(this.gate('eu'))) { const x = this.hexes.get(v); if (x && !x.g.startsWith('f')) tudo.add(x.g); }
+    for (const [h, x] of this.hexes) if (com.has(x.g)) for (const v of vizinhos(h)) { const y = this.hexes.get(v); if (y && !y.g.startsWith('f')) tudo.add(y.g); }
+    return tudo;
+  }
+  influente(h, inf = this.influencia()) { const x = this.hexes.get(h); return x.g === 'feu' ? !!x.well : inf.has(x.g); }
+  /** Source wells livres; os da fortaleza só servem ao dono dela. */
+  wells(dono) { return [...this.hexes].filter(([h, x]) => x.well && this.livre(h) && (!x.g.startsWith('f') || x.g === 'f' + dono)).map(([h]) => h); }
+  /** Quantas cópias de uma ficha de facção ainda estão no barracks. */
+  noBarracks(id) {
+    let n = this.peca(id).qtd;
+    const tira = x => { if (x.peca === id) n--; for (const g of x.grupo || []) if (g.peca === id) n--; };
+    [...this.unidades, ...this.spires, ...this.fila.eu, ...this.fila.ia].forEach(tira);
+    return n;
+  }
+  get teto() { return this.avancou('Source Drill', 3) ? 30 : 20; }
+  avancou(estrutura, n) { return this.avancos.has(estrutura + n); }
+}

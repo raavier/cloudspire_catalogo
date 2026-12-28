@@ -1,11 +1,17 @@
 # Torre das Nuvens
 
-App pessoal, de acesso restrito: catálogo de um jogo de tabuleiro. Este repositório tem só o código; imagens e textos ficam num repositório privado.
+App pessoal, de acesso restrito: catálogo de um jogo de tabuleiro e um cenário solo jogável. Este repositório tem só o código; imagens e textos ficam num repositório privado.
 
 - `index.html`, `estilo.css`, `app.js`: as telas, sem dependências. O endereço (`#/peca/177`, `#/faccoes/Keel`…) diz qual mostrar.
 - Os textos aparecem em português (campos `pt` dos dados); o botão "Ver o original em inglês" troca, e a escolha fica no aparelho.
 - `nucleo.js`: lê `catalogo.json` e as imagens do repositório privado e guarda no aparelho.
 - `conta.js`: criar conta e entrar.
+
+## Jogo
+
+- `jogo/motor/`: as regras, sem tela. A partida é determinística: `{config, respostas}` refaz tudo, e é isso que se guarda (no aparelho, por enquanto). Cada arquivo estende o anterior: `nucleo` (perguntas, sorteio, desfazer), `tabuleiro` (consultas), `combate`, `movimento`, `fases` (Market, Build, Prep), `partida` (set-up, Onslaught, fim).
+- `jogo/jogo.js`: a tela. Mostra o pedido atual do motor e devolve a opção escolhida.
+- O cenário (mapa, waves, objetivos) vem de `jogo` no `catalogo.json`. Mudou uma regra de modo que partidas guardadas não se refaçam? Some 1 em `VERSAO`, no `jogo.js`.
 
 ## Contas
 
@@ -20,8 +26,10 @@ A chave do GitHub, em `segredos/github`, é só de leitura e precisa alcançar o
 ## Testar e publicar
 
 ```
+(cd jogo && npm test)
 PLAYWRIGHT=/pasta/node_modules/playwright node testes/navegador.mjs [pasta das fotos]
+PLAYWRIGHT=/pasta/node_modules/playwright node testes/jogo.mjs [pasta das fotos]
 ./publicar.sh
 ```
 
-O teste imita o Firebase e o GitHub, abre todas as páginas e precisa de `cloudspire_catalogo_dados` ao lado. `publicar.sh` publica o último commit em https://torre-das-nuvens.web.app. Mudou algum `.js` ou `.css`? Some 1 no `?v=` do `index.html`: o navegador guarda esses arquivos por um ano.
+Os testes de navegador imitam o Firebase e o GitHub; todos precisam de `cloudspire_catalogo_dados` ao lado. `publicar.sh` publica o último commit em https://torre-das-nuvens.web.app. Mudou algum `.js` ou `.css`? Some 1 no `?v=` do `index.html` e do `jogo/index.html`: o navegador guarda esses arquivos por um ano.

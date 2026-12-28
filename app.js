@@ -62,7 +62,7 @@ function telaPecas(){
   const l=I.filter(i=>passa(i));
   lista.replaceChildren(l.length?grade(l.slice(0,F.max)):el('p',{},'Nada encontrado. Tente outro nome ou tire um filtro.'),l.length>F.max?el('button',{class:'op',onclick(){F.max+=120;desenha()}},`Mostrar mais (${l.length-F.max})`):'')};
  desenha();
- return[el('div',{class:'filtros'},buscador('Buscar nome, talento ou texto',F.busca,v=>{F.busca=v;F.max=60;desenha()}),
+ return[C.jogo&&el('a',{class:'jogar',href:'jogo/'},el('b',{},'Jogar'),el('span',{},'Cenário solo Ignition: Brawnen contra Heirs')),el('div',{class:'filtros'},buscador('Buscar nome, talento ou texto',F.busca,v=>{F.busca=v;F.max=60;desenha()}),
   seletor('Conjunto',[['','Todos os conjuntos'],{nome:'Caixas',itens:CAIXAS},{nome:'Facções',itens:C.faccoes.map(f=>f.nome)}],F.conjunto,v=>{F.conjunto=v;F.max=60;desenha()})),topo,lista]}
 
 const MELH=['ataque','alcance','fortificação','espinho'];
@@ -139,7 +139,7 @@ function telaRegras(){
 
 /* ---------- cenários ---------- */
 const LIVRO={'10-solo-scenarios':'Livro solo','11-coop-scenarios':'Livro co-op','12-griege-scenarios':'Griege','13-horizons-wrath-scenarios':"Horizon's Wrath",'14-uprising-scenarios':'The Uprising','15-keel-scenarios':'Keel','16-shada-scenarios':'Shada','17-graft-scenarios':'The Graft','18-harbinger-solo':'Harbinger'};
-const listaCen=l=>el('ul',{class:'lista'},l.map(c=>el('li',{},el('b',{},c.nome),el('div',{},(c.modo==='solo'?'Solo':'Co-op')+' · '+c.faccoes.join(' + ')+' · contra '+c.oponentes.join(', ')),el('div',{class:'peq'},`${LIVRO[c.livro]}, capítulo ${c.capitulo}, página ${c.pagina} · ${c.waves} waves`))));
+const listaCen=l=>el('ul',{class:'lista'},l.map(c=>el('li',{},el('b',{},c.nome),c.modo==='solo'&&Object.values(C.jogo||{}).some(j=>j.nome===c.nome&&j.livro===c.livro)&&el('a',{class:'num',href:'jogo/'},'Jogar'),el('div',{},(c.modo==='solo'?'Solo':'Co-op')+' · '+c.faccoes.join(' + ')+' · contra '+c.oponentes.join(', ')),el('div',{class:'peq'},`${LIVRO[c.livro]}, capítulo ${c.capitulo}, página ${c.pagina} · ${c.waves} waves`))));
 const FC={modo:'',faccao:''};
 function telaCenarios(){
  const cx=el('div'),desenha=()=>{const l=C.cenarios.filter(c=>(!FC.modo||c.modo===FC.modo)&&(!FC.faccao||c.faccoes.includes(FC.faccao)));

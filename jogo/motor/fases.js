@@ -1,0 +1,222 @@
+import { Movimento } from './movimento.js';
+import { MELHORIAS } from './tabuleiro.js';
+import { vizinhos, alcance, trio, k, cr, nomeHex } from './mapa.js';
+
+const permuta = l => l.length < 2 ? [l] : [...new Map(l.flatMap((x, i) => permuta([...l.slice(0, i), ...l.slice(i + 1)]).map(r => [x, ...r])).map(p => [p.join(), p])).values()];
+
+/** Market, Build e Prep. */
+export class Fases extends Movimento {
+  pecaFaccao(nome) { return this.porNome.get(nome); }
+  novo(peca, lado, dono, extra = {}) { const u = { id: ++this.contador, peca, lado, dono, h: this.gates[dono]?.h, melhorias: [], grupo: [], usou: {}, ...extra }; u.vida ??= this.face(u).vida; return u; }
+
+  // ---- Market
+  viraMercado() {
+    while (this.oferta.length < 3) {
+      if (!this.baralhoMercado.length) { this.baralhoMercado = this.embaralha(this.descarteMercado); this.descarteMercado = []; }
+      if (!this.baralhoMercado.length) return;
+      this.oferta.push(this.baralhoMercado.pop()); this.trava();
+    }
+  }
+  *mercado(w) {
+    if (w > 0) { this.descarteMercado.push(...this.oferta); this.oferta = []; }
+    this.viraMercado(); let vezes = 1 + this.avancou('Gateport', 1), troca = this.avancou('Gateport', 2), terra = false;
+    while (vezes > 0) {
+      const ops = this.oferta.filter(id => this.custo(id) <= this.source && !(this.peca(id).tipo === 'hero')).map(id => ({ texto: `${this.peca(id).lados[0].nome}, ${this.custo(id)} Source`, peca: id }));
+      const t = this.baralhoTerras.at(-1); if (t && !terra && this.source >= 2) ops.push({ texto: `Earthscape ${this.terra(t).numero}, 2 Source`, terra: t });
+      if (!ops.length) { this.diz(this.source ? 'Nada no market cabe no seu Source.' : 'Sem Source para comprar no market.'); return; }
+      if (troca) ops.push({ texto: 'Trocar todas as ofertas', troca: true });
+      const o = yield* this.escolhe('Comprar no market?', [...ops, { texto: 'Não comprar', passa: true }]);
+      if (o.passa) return;
+      if (o.troca) { troca = false; this.descarteMercado.push(...this.oferta); this.oferta = []; this.viraMercado(); continue; }
+      vezes--;
+      if (o.terra) { this.source -= 2; terra = true; this.terras.push(this.baralhoTerras.pop()); this.trava(); this.diz(`Você compra o earthscape ${this.terra(t).numero}.`, { eu: 1 }); continue; }
+      this.source -= this.custo(o.peca); this.oferta = this.oferta.filter(x => x !== o.peca); this.meus.push(o.peca); this.diz(`Você compra ${this.peca(o.peca).lados[0].nome}.`, { eu: 1 }); this.viraMercado();
+    }
+  }
+  custo(id, lado = 0) { return this.peca(id).lados[lado].custo.source; }
+  terra(id) { return this.dados.earthscapes.find(e => e.id === id); }
+
+  // ---- Build
+  minhasSpires() { return this.spires.filter(s => s.dono === 'eu'); }
+  /** Spires que posso construir: {peca, lado, custo}. */
+  tiposDeSpire({ limitada, gratis } = {}) {
+    if (this.minhasSpires().length >= 6) return [];
+    const l = [];
+    for (const n of ['Dispatch Platform', 'Drilling Outpost']) {
+      const p = this.pecaFaccao(n); if (this.noBarracks(p.id) <= 0) continue;
+      if (!(limitada && n === 'Drilling Outpost')) l.push({ peca: p.id, lado: 0 }); if (this.avancou('Smelter', 1)) l.push({ peca: p.id, lado: 1 });
+    }
+    for (const t of l) t.custo = gratis ? 0 : this.custo(t.peca, t.lado);
+    if (!gratis) for (const id of this.meus) if (this.peca(id).tipo === 'spire') l.push({ peca: id, lado: 0, custo: 0, merc: true });
+    return l.filter(t => t.custo <= this.source);
+  }
+  ondeCabe(t) {
+    const inf = this.influencia(), l = this.wells('eu').filter(h => this.influente(h, inf));
+    if (this.avancou('Source Drill', 2) && this.peca(t.peca).lados[t.lado].nome === 'Drilling Outpost') for (const [h, x] of this.hexes) if (x.t > 0 && !x.well && this.livre(h) && this.influente(h, inf)) l.push(h);
+    return l;
+  }
+  rotuloSpire(t) { const f = this.peca(t.peca).lados[t.lado]; return `${f.nome}${f.promovido ? '★' : ''}, ${t.custo ? t.custo + ' Source' : 'de graça'}`; }
+  *constroi(cond = {}, so) {
+    const tipos = this.tiposDeSpire(cond).map(t => ({ ...t, hexes: this.ondeCabe(t).filter(h => !so || so.includes(h)) })).filter(t => t.hexes.length);
+    if (!tipos.length) return false;
+    const t = yield* this.escolhe('Construir qual spire?', [...tipos.map(t => ({ texto: this.rotuloSpire(t), ...t })), { texto: 'Nenhuma', passa: true }]); if (t.passa) return false;
+    const o = yield* this.escolhe('Em qual hex?', [...t.hexes.map(h => ({ texto: nomeHex(h), hex: h })), { texto: 'Desistir', passa: true }]); if (o.passa) return false;
+    this.source -= t.custo; if (t.merc) this.meus.splice(this.meus.indexOf(t.peca), 1);
+    yield* this.poeSpire(t.peca, t.lado, o.hex); return true;
+  }
+  *constroiGratis(h) {
+    const tipos = this.tiposDeSpire({ gratis: true }); if (!tipos.length) return;
+    const t = yield* this.escolhe(`Recompensa: construir uma spire de graça em ${nomeHex(h)}?`, [...tipos.map(t => ({ texto: this.rotuloSpire(t), ...t, em: h })), { texto: 'Não construir', passa: true }]);
+    if (!t.passa) yield* this.poeSpire(t.peca, t.lado, h);
+  }
+  *poeSpire(peca, lado, h, dono = 'eu', pilha) {
+    if (!pilha) {
+      const m = this.peca(peca).lados[lado].melhorias, p = permuta(MELHORIAS.flatMap(t => Array(m[t] || 0).fill(t)));
+      pilha = (yield* this.escolhe('Em que ordem ficam as melhorias, de cima para baixo? A de baixo sai primeiro.', p.map(l => ({ texto: l.join(', '), pilha: l })))).pilha;
+    }
+    const s = { id: ++this.contador, spire: true, peca, lado, dono, h, melhorias: [...pilha], usou: {} }; this.spires.push(s); this.diz(`${this.onde(s)} foi construída.`, { h, eu: dono === 'eu' }); return s;
+  }
+  custoMelhoria(s, m) { return m === 'fortificação' ? 2 : s.melhorias.length + 1; }
+  melhoraveis() { return this.minhasSpires().filter(s => s.melhorias.length < this.capacidade(s) && this.source >= Math.min(2, s.melhorias.length + 1)); }
+  *melhora() {
+    const e = yield* this.escolhe('Melhorar qual spire?', [...this.melhoraveis().map(s => ({ texto: `${this.onde(s)}: ${s.melhorias.join(', ')}`, hex: s.h, s })), { texto: 'Nenhuma', passa: true }]); if (e.passa) return false;
+    let fez = false; const s = e.s;
+    while (s.melhorias.length < this.capacidade(s)) {
+      const o = yield* this.escolhe(`${this.onde(s)}: ${s.melhorias.join(', ')}. O que vai para baixo?`, [...MELHORIAS.filter(m => this.custoMelhoria(s, m) <= this.source).map(m => ({ texto: `${m}, ${this.custoMelhoria(s, m)} Source`, melhoria: m })), { texto: 'Parar aqui', passa: true }]);
+      if (o.passa) break;
+      this.source -= this.custoMelhoria(s, o.melhoria); s.melhorias.push(o.melhoria); fez = true; this.diz(`${this.onde(s)} ganha ${o.melhoria}.`, { h: s.h, eu: 1 });
+    }
+    return fez;
+  }
+  *construcao(w) {
+    for (const x of this.cen.waves[w].construcao || []) {
+      if (x.op === 'melhora_spires') yield* this.melhoraIA(x.n, x.tipo);
+      else { const p = this.pecaFaccao(x.nome), l = this.wells('ia'); if (!l.length || this.noBarracks(p.id) <= 0) continue; const o = yield* this.escolhe(`Os ${this.cen.ia} constroem ${x.nome}. Em qual Source well?`, l.map(h => ({ texto: nomeHex(h), hex: h }))); yield* this.poeSpire(p.id, p.lados.findIndex(f => f.nome === x.nome), o.hex, 'ia', x.pilha); }
+    }
+    let dado = this.avancou('Assembly', 3);
+    for (;;) {
+      const ops = [], cabe = this.tiposDeSpire().some(t => this.ondeCabe(t).length);
+      if (cabe) ops.push({ texto: 'Construir uma spire', faz: 'constroi' });
+      if (this.melhoraveis().length) ops.push({ texto: 'Melhorar uma spire', faz: 'melhora' });
+      const av = this.avancosPossiveis(); if (av.length) ops.push({ texto: 'Avançar a fortaleza', faz: 'avanca' });
+      const terras = this.terras.filter(t => this.lugaresDaTerra(t).length); if (terras.length) ops.push({ texto: 'Colocar um earthscape', faz: 'terra' });
+      if (dado && this.minhasSpires().length) ops.push({ texto: 'Rolar o dado assembly', faz: 'dado' });
+      if (!ops.length) return;
+      const o = yield* this.escolhe('Fase Build: o que fazer?', [...ops, { texto: 'Encerrar a fase Build', passa: true }]);
+      if (o.passa) return;
+      if (o.faz === 'constroi') yield* this.constroi(); else if (o.faz === 'melhora') yield* this.melhora(); else if (o.faz === 'terra') yield* this.colocaTerra(terras);
+      else if (o.faz === 'dado') {
+        dado = false; const m = this.rola(this.facesDe('Assembly')).replace('+1 ', ''); this.diz(`Dado assembly: ${m}.`, { eu: 1 });
+        const s = yield* this.escolhe(`O dado deu ${m}. Em qual spire?`, [...this.minhasSpires().map(s => ({ texto: this.onde(s), hex: s.h, s })), { texto: 'Nenhuma', passa: true }]); if (s.s) { s.s.melhorias.push(m); this.diz(`${this.onde(s.s)} ganha ${m}.`, { h: s.hex, eu: 1 }); }
+      } else {
+        const a = yield* this.escolhe('Qual avanço?', [...av.map(a => ({ texto: `${a.e} ${a.nivel}: ${a.nome}, ${a.custo} Source`, avanco: a })), { texto: 'Nenhum', passa: true }]);
+        if (a.avanco) { this.source -= a.avanco.custo; this.avancos.add(a.avanco.e + a.avanco.nivel); this.diz(`Avanço: ${a.avanco.nome}.`, { eu: 1, forte: 1 }); }
+      }
+    }
+  }
+  avancosPossiveis() {
+    return this.faccao.estruturas.flatMap(e => { const a = e.avancos.find(a => !this.avancou(e.nome, a.nivel)); return a && !(e.nome === 'Stronghold' && this.artilhariaGasta) && a.custo <= this.source ? [{ e: e.nome, ...a }] : []; });
+  }
+  *melhoraIA(n, tipo) {
+    const feitas = new Set();
+    for (let i = 0; i < n; i++) {
+      const o = yield* this.escolhe(`Os ${this.cen.ia} põem ${tipo} embaixo de uma spire. Qual?`, this.spires.filter(s => s.dono === 'ia' && !feitas.has(s)).map(s => ({ texto: `${this.onde(s)}: ${s.melhorias.join(', ')}`, hex: s.h, s }))); if (!o) return;
+      feitas.add(o.s); o.s.melhorias.push(tipo); this.diz(`${this.onde(o.s)} ganha ${tipo}.`, { h: o.s.h });
+    }
+  }
+
+  // ---- earthscape
+  noCorpo(h) { const [c, r] = cr(h); return Object.values(this.cen.gates).some(g => Math.abs(c - g.c) <= 3 && (r - g.r) * -g.d >= Math.abs(c - g.c)); }
+  /** Todo jeito de pôr um earthscape: {hexes, giro}. */
+  lugaresDaTerra(id) {
+    const e = this.terra(id).hexes, horario = [e[0], e[2], e[1]], inf = this.influencia(), meus = new Set(this.minhasSpires().map(s => this.hexes.get(s.h).g).filter(g => !g.startsWith('f'))), saida = [];
+    const cs = [...this.hexes.keys()].map(cr), c0 = Math.min(...cs.map(x => x[0])) - 2, c1 = Math.max(...cs.map(x => x[0])) + 2, r0 = Math.min(...cs.map(x => x[1])) - 4, r1 = Math.max(...cs.map(x => x[1])) + 4;
+    for (let c = c0; c <= c1; c++) for (let r = r0; r <= r1; r++) {
+      if ((c + r) & 1 ^ this.paridade) continue;
+      for (const lado of [1, -1]) {
+        const t = trio(c, r, lado), x = t.map(h => this.hexes.get(h)), dentro = x.every(Boolean);
+        if (dentro ? !(x.every((y, i) => y.t >= 0 && y.nivel === x[0].nivel && this.livre(t[i])) && t.some(h => this.influente(h, inf)))
+          : x.some(Boolean) || t.some(h => this.noCorpo(h)) || !t.some(h => vizinhos(h).some(v => meus.has(this.hexes.get(v)?.g)))) continue;
+        for (let giro = 0; giro < 3; giro++) {
+          const novo = t.map((h, i) => horario[(i + 3 - giro) % 3]);
+          if (dentro && !this.caminhoLiga(new Map(t.map((h, i) => [h, novo[i].terreno])))) continue;
+          saida.push({ hexes: t, giro, novo, dentro });
+        }
+      }
+    }
+    return saida;
+  }
+  caminhoLiga(muda) { const d = alcance(this.gate('eu'), h => h === this.gate('ia') || (muda.has(h) ? muda.get(h) === 'caminho' : this.hexes.get(h)?.t === 0)); return d.has(this.gate('ia')); }
+  *colocaTerra(terras) {
+    const desiste = { texto: 'Desistir', passa: true };
+    const q = yield* this.escolhe('Qual earthscape?', terras.map(t => ({ texto: `Earthscape ${this.terra(t).numero}`, terra: t }))), l = this.lugaresDaTerra(q.terra);
+    const a = yield* this.escolhe('Um dos hexes que ele vai ocupar:', [...new Set(l.flatMap(x => x.hexes))].map(h => ({ texto: nomeHex(h), hex: h })).concat(desiste)); if (a.passa) return;
+    const m = l.filter(x => x.hexes.includes(a.hex)), grupos = [...new Map(m.map(x => [x.hexes.join(), x])).values()];
+    const b = yield* this.escolhe('Em quais três hexes?', [...grupos.map(x => ({ texto: x.hexes.map(nomeHex).join(', '), hexes: x.hexes, x })), desiste]); if (b.passa) return;
+    const o = yield* this.escolhe('Em que posição?', [...m.filter(x => x.hexes.join() === b.x.hexes.join()).map(x => ({ texto: x.hexes.map((h, i) => `${nomeHex(h)}: ${x.novo[i].terreno}${x.novo[i].well ? ' com well' : ''}`).join('; '), hexes: x.hexes, terra: q.terra, giro: x.giro, x })), desiste]); if (o.passa) return;
+    o.x.hexes.forEach((h, i) => { const y = this.hexes.get(h), n = o.x.novo[i]; this.hexes.set(h, { t: this.tipoTerreno(n.terreno), well: !!n.well, g: y?.g || 'e' + q.terra, nivel: (y?.nivel ?? -1) + 1 }); });
+    this._d = null; this.terras.splice(this.terras.indexOf(q.terra), 1); this.camadas.push({ terra: q.terra, hexes: o.x.hexes, giro: o.x.giro }); this.diz(`Earthscape ${this.terra(q.terra).numero} colocado em ${o.x.hexes.map(nomeHex).join(', ')}.`, { h: o.x.hexes[0], eu: 1 });
+    yield* this.constroi({}, o.x.hexes);
+  }
+
+  // ---- Prep
+  promovido(id) { const n = this.peca(id).lados[0].nome; return { Aegis: ['Assembly', 1], Architect: ['Assembly', 2], Battleborn: ['Honor Pit', 1], Dispatch: ['Honor Pit', 2], Forsaken: ['Honor Pit', 3], 'Source Siege': ['Smelter', 2] }[n]; }
+  *preparo(w) {
+    const x = this.cen.waves[w]; let cp = x.cp, heroi = this.casa, extra = x.extra, fechado = false; const fila = this.fila.eu, mercs = () => this.meus.filter(id => /minion/.test(this.peca(id).tipo)); this.cp = cp;
+    const faccao = this.dados.pecas.filter(p => p.conjunto === this.cen.jogador && p.tipo === 'minion');
+    for (;;) {
+      this.cp = cp; const ult = fila.at(-1), ops = [], base = ult && (ult.grupo.at(-1) || ult);
+      const cabeEmbaixo = n => {
+        if (!ult || this.heroi(ult) || ['Stubborn', 'Lone Wolf'].some(t => this.tem(n, t) || this.tem(ult, t))) return false;
+        if (this.tem(n, 'Transport')) return false;
+        if (this.tem(ult, 'Transport')) return !ult.grupo.length;
+        return this.temReliquia('Beginner') || this.movimento(n) >= this.movimento(base);
+      };
+      const presa = ult && this.tem(ult, 'Transport') && !ult.grupo.length;
+      const poe = (peca, lado, custo, fim) => {
+        const n = { peca, lado, melhorias: [] }, nome = this.nome(n), r = custo ? `${custo} CP` : 'de graça';
+        if (!presa && !fechado) ops.push({ texto: `${nome}, ${r}`, n, custo, fim, peca, lado }); if (!fechado && cabeEmbaixo(n)) ops.push({ texto: `${nome} embaixo de ${this.nome(base)}, ${r}`, n, custo, fim, peca, lado, embaixo: true });
+      };
+      for (const p of faccao) if (this.noBarracks(p.id) > 0) {
+        const av = this.promovido(p.id), lado = av && this.avancou(...av) ? 1 : 0, c = p.lados[lado].custo.cp;
+        if (extra === p.lados[0].nome + '*') poe(p.id, 1, 0, () => { extra = null; });
+        if (c <= cp) poe(p.id, lado, c);
+      }
+      for (const id of mercs()) poe(id, 0, this.peca(id).tipo === 'landmark minion' ? 2 : 0, () => this.meus.splice(this.meus.indexOf(id), 1));
+      if (heroi && !presa) ops.push({ texto: `${this.nome(heroi)}, de graça`, heroi: true, peca: heroi.peca, lado: heroi.lado });
+      const validas = ops.filter(o => !o.custo || o.custo <= cp);
+      if (!validas.length) break;
+      if (!presa) validas.push({ texto: fila.length ? 'Pilha pronta' : 'Não mandar ninguém', passa: true });
+      const o = yield* this.escolhe(`Fase Prep: ${cp} CP. Quem entra no deployment stack?`, validas, { sempre: true });
+      if (o.passa) break;
+      if (o.heroi) {
+        fechado = fila.length > 0; heroi.h = this.gate('eu'); fila.push(heroi); this.casa = heroi = null;
+        const eq = this.meus.filter(id => this.peca(id).tipo === 'equipment');
+        if (eq.length && !fila.at(-1).equip) { const e = yield* this.escolhe('Levar um equipamento?', [...eq.map(id => ({ texto: this.peca(id).lados[0].nome, peca: id })), { texto: 'Nenhum', passa: true }]); if (e.peca) { fila.at(-1).equip = e.peca; this.meus.splice(this.meus.indexOf(e.peca), 1); } }
+        continue;
+      }
+      cp -= o.custo; o.fim?.(); if (o.embaixo) ult.grupo.push(o.n); else fila.push(this.novo(o.n.peca, o.n.lado, 'eu'));
+    }
+    this.cp = null;
+    if (this.temReliquia('Ashen')) {
+      const l = fila.filter(u => !this.heroi(u)).flatMap(u => [u, ...u.grupo].map(p => ({ texto: this.nome(p), peca: p.peca, p, u })));
+      const o = yield* this.escolhe(`${this.temReliquia('Ashen').nome}: +1 de vida em qual minion?`, l); if (o) { if (o.p === o.u) o.u.vida++; else o.p.extra = 1; }
+    }
+    this.diz(fila.length ? `Seu deployment stack: ${this.textoFila('eu')}.` : 'Você não manda ninguém nesta wave.', { eu: 1 });
+  }
+  textoFila(l) { return this.fila[l].map(u => u.grupo.length ? `[${[u, ...u.grupo].map(p => this.nome(p)).join(', ')}]` : this.nome(u)).join(', '); }
+  /** Pela primeira palavra do nome, que basta entre as relíquias da caixa base. */
+  temReliquia(inicio) { const id = [...this.minhasReliquias, ...this.ativasReliquias].find(id => this.carta(id).nome.startsWith(inicio)); return id && this.carta(id); }
+  preparoIA(w) {
+    const usados = new Map(), faz = nomes => {
+      const l = [];
+      for (const n of nomes) {
+        if (n.replace('*', '') === this.cen.heroi_ia.nome) { if (!this.darb.fora) { this.darb.h = this.gate('ia'); return this.fila.ia.push(this.darb); } continue; }
+        const p = this.pecaFaccao(n.replace('*', '')), u = usados.get(p.id) || 0; if (this.noBarracks(p.id) - u <= 0) continue; usados.set(p.id, u + 1); l.push({ peca: p.id, lado: n.endsWith('*') ? 1 : 0, melhorias: [] });
+      }
+      if (l.length) { this.fila.ia.push(this.novo(l[0].peca, l[0].lado, 'ia', { grupo: l.slice(1) })); usados.clear(); }
+    };
+    this.cen.waves[w].ia.forEach(faz); if (this.reforco) faz([this.reforco]); this.reforco = null;
+    this.diz(`Deployment stack dos ${this.cen.ia}: ${this.textoFila('ia')}.`);
+  }
+}
