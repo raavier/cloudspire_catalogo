@@ -36,7 +36,8 @@ async function joga(p,n,parar=()=>false){let s=5;const r=m=>(s=(s*1103515245+123
   const x=await p.textContent('#vJogo');assert(!/undefined|\[object|NaN|null|false/.test(x),x.slice(0,300))}return n}
 
 const g=await abre(1280,860);await foto(g,'j_inicio');const limpo=async(p,q)=>assert(!/undefined|\[object|NaN|null|false/.test(await p.textContent(q)),q);await limpo(g,'#vInicio');await g.click('button.pri');await g.waitForFunction(()=>document.querySelector('#c_fundo image')?.getAttribute('href'));await foto(g,'j_mapa');for(let i=0;i<4;i++)await g.click('[data-c=mais]');await foto(g,'j_perto');await g.click('[data-c=centro]');
-assert.equal(await g.$$eval('#c_fundo image',l=>l.length),6);
+assert.equal(await g.$$eval('#c_fundo image',l=>l.length),6);assert.equal(await g.$$eval('#c_nomes text',l=>new Set(l.map(e=>e.textContent)).size),58,'todo hex tem nome');
+await g.hover('#novas .temhex');assert.equal(await g.$$eval('.mostra',l=>l.length),1,'a linha do diário acende o hex');await g.hover('#pergunta');assert.equal(await g.$$eval('.mostra',l=>l.length),0);
 await joga(g,14);await foto(g,'j_meio');
 const antes=await g.textContent('#pergunta')+await g.textContent('#topo');await g.reload();await g.waitForSelector('#vInicio:not([hidden])');await g.click('button.pri');assert.equal(await g.textContent('#pergunta')+await g.textContent('#topo'),antes,'continuar volta ao mesmo ponto');
 await g.click('#mapa',{button:'right',position:{x:300,y:300}});if(await g.isVisible('#dlg')){await limpo(g,'#dlg');await g.click('#dlg button.pri')}

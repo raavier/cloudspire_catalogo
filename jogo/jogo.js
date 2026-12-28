@@ -62,17 +62,17 @@ function pecas() {
 function alvos() {
   const ops = P.pedido?.opcoes || [], l = [], m = new Map(); ops.forEach((o, i) => { if (o.hex) m.set(o.hex, [...m.get(o.hex) || [], i]); });
   for (const h of mostra) l.push(sv('polygon', { points: HEX, transform: em(h), class: 'hex mostra' }));
-  for (const [h, is] of m) l.push(sv('polygon', { points: HEX, transform: em(h), class: 'hex op' + (ops[is[0]].t ? ' mira' : ''), tabindex: 0, role: 'button', 'data-h': h, 'aria-label': is.map(i => ops[i].texto).join('; ') }), sv('text', { class: 'nh', transform: em(h) + ' translate(0 -72)' }, nomeHex(h)));
+  for (const [h, is] of m) l.push(sv('polygon', { points: HEX, transform: em(h), class: 'hex op' + (ops[is[0]].t ? ' mira' : ''), tabindex: 0, role: 'button', 'data-h': h, 'aria-label': is.map(i => ops[i].texto).join('; ') }));
   return l;
 }
 function mapa() {
   const s = $('#mapa');
-  if (!camada.fundo) { s.append(sv('defs', {}, sv('clipPath', { id: 'redondo' }, sv('circle', { r: 62 })))); for (const n of ['fundo', 'pecas', 'alvos']) s.append(camada[n] = sv('g', { id: 'c_' + n })); }
-  const b = P.config.semente + ':' + P.camadas.length; if (b !== base) { base = b; camada.fundo.replaceChildren(...fundo()); }
+  if (!camada.fundo) { s.append(sv('defs', {}, sv('clipPath', { id: 'redondo' }, sv('circle', { r: 62 })))); for (const n of ['fundo', 'pecas', 'nomes', 'alvos']) s.append(camada[n] = sv('g', { id: 'c_' + n })); }
+  const b = P.config.semente + ':' + P.camadas.length; if (b !== base) { base = b; camada.fundo.replaceChildren(...fundo()); camada.nomes.replaceChildren(...[...P.hexes.keys()].map(h => sv('text', { transform: em(h) + ' translate(0 -68)' }, nomeHex(h)))); }
   camada.pecas.replaceChildren(...pecas()); camada.alvos.replaceChildren(...alvos());
 }
 function enquadra() { const t = [...P.hexes.keys()].map(xy), x = t.map(p => p[0]), y = t.map(p => p[1]), a = Math.min(...x) - 130, b = Math.min(...y) - 260; vista = { x: a, y: b, w: Math.max(...x) + 130 - a, h: Math.max(...y) + 260 - b }; ve(); }
-function ve() { $('#mapa').setAttribute('viewBox', [vista.x, vista.y, vista.w, vista.h].map(n => n.toFixed(1)).join(' ')); }
+function ve() { $('#mapa').setAttribute('viewBox', [vista.x, vista.y, vista.w, vista.h].map(n => n.toFixed(1)).join(' ')); $('#mapa').style.setProperty('--nh', Math.min(34, Math.max(13, 11.5 * escala())).toFixed(1) + 'px'); } // o nome dos hexes fica do mesmo tamanho na tela
 const escala = () => { const r = $('#mapa').getBoundingClientRect(); return Math.max(vista.w / r.width, vista.h / r.height); };
 function ponto(e) { const q = $('#mapa').createSVGPoint(); q.x = e.clientX; q.y = e.clientY; return q.matrixTransform($('#mapa').getScreenCTM().inverse()); }
 function zoom(f, p) { const w = Math.min(9000, Math.max(450, vista.w * f)), k = w / vista.w; p ||= { x: vista.x + vista.w / 2, y: vista.y + vista.h / 2 }; vista = { x: p.x - (p.x - vista.x) * k, y: p.y - (p.y - vista.y) * k, w, h: vista.h * k }; ve(); }
@@ -113,10 +113,12 @@ function fichaDoHex(h) {
 const cartaPt = id => { const c = P.carta(id); return (c.pt || c.texto).map(rico).join(' '); };
 
 // ---- painel
-const linha = n => el('li', { class: [n.titulo && 'titulo', n.turno && 'turno', n.forte && 'forte'].filter(Boolean).join(' ') || null }, n.t);
+const acende = l => { mostra = l; camada.alvos.replaceChildren(...alvos()); };
+/** Linha do diário; a que fala de um hex o acende no mapa ao passar o mouse ou tocar. */
+const linha = n => { const hs = [n.de, n.h].filter(Boolean), on = () => acende(hs), off = () => acende([]); return el('li', { class: [n.titulo && 'titulo', n.turno && 'turno', n.forte && 'forte', n.h && 'temhex'].filter(Boolean).join(' ') || null, ...(n.h ? { onclick: on, onpointerenter: on, onpointerleave: e => { if (e.pointerType === 'mouse') off(); } } : {}) }, n.t); };
 function botao(o, i) {
   const f = o.peca ? P.peca(o.peca).lados[o.lado || 0] : null, t = o.terra && P.terra(o.terra);
-  const marca = v => () => { mostra = v ? o.hexes || (o.hex ? [o.hex] : []) : []; camada.alvos.replaceChildren(...alvos()); }, b = el('button', { class: 'opc' + (o.passa ? ' passa' : ''), onclick: () => responde(i) }, f && imagem(f.img, 'p'), t && imagem(t.img, 'p'), el('span', {}, o.texto, f && el('small', {}, resumo(f)), o.carta && el('small', {}, cartaPt(o.carta)), o.avanco && el('small', {}, rico(o.avanco.pt || o.avanco.texto)), t && !o.hexes && el('small', {}, t.hexes.map(h => h.terreno + (h.well ? ' com well' : '')).join(', '))));
+  const marca = v => () => acende(v ? o.hexes || (o.hex ? [o.hex] : []) : []), b = el('button', { class: 'opc' + (o.passa ? ' passa' : ''), onclick: () => responde(i) }, f && imagem(f.img, 'p'), t && imagem(t.img, 'p'), el('span', {}, o.texto, f && el('small', {}, resumo(f)), o.carta && el('small', {}, cartaPt(o.carta)), o.avanco && el('small', {}, rico(o.avanco.pt || o.avanco.texto)), t && !o.hexes && el('small', {}, t.hexes.map(h => h.terreno + (h.well ? ' com well' : '')).join(', '))));
   if (o.hexes || o.hex) { b.onpointerenter = b.onfocus = marca(true); b.onpointerleave = b.onblur = marca(false); } return b;
 }
 function painel() {
