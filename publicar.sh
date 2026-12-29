@@ -5,10 +5,10 @@
 set -e
 cd "$(dirname "$0")"
 d=$(mktemp -d); trap 'rm -rf "$d"' EXIT
-git archive HEAD firebase.json index.html nucleo.js conta.js app.js estilo.css icone.svg icones manifest.webmanifest jogo | tar -x -C "$d"
+git archive HEAD firebase.json index.html nucleo.js conta.js app.js estilo.css icone.svg icones manifest.webmanifest fontes jogo | tar -x -C "$d"
 cd "$d"
 # Os .js ficam guardados no aparelho por um ano: cada import leva o mesmo ?v= da página.
 v=$(sed -n 's/.*jogo\.js?v=\([0-9]*\).*/\1/p' jogo/index.html)
-sed -i "s/\(from '\.[^']*\.js\)'/\1?v=$v'/g" jogo/jogo.js jogo/motor/*.js
-if grep -hE "from '\.[^']*\.js'" jogo/jogo.js jogo/motor/*.js; then echo 'import sem versão'; exit 1; fi
+sed -i "s/\(from '\.[^']*\.js\)'/\1?v=$v'/g" jogo/jogo.js jogo/motor/*.js jogo/tela/*.js
+if grep -hE "from '\.[^']*\.js'" jogo/jogo.js jogo/motor/*.js jogo/tela/*.js; then echo 'import sem versão'; exit 1; fi
 npx -y firebase-tools@14 deploy --only hosting --project cavaleiro-mago --non-interactive

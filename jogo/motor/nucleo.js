@@ -34,5 +34,6 @@ export class Nucleo {
   rola(faces) { this.trava(); return faces[this.sorteia(faces.length)]; }
   d6() { return this.rola([1, 2, 3, 4, 5, 6]); }
   embaralha(l) { const a = [...l]; for (let i = a.length - 1; i > 0; i--) { const j = this.sorteia(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+  /** Uma linha do diário. `k` diz o que houve; `q` é o id de quem fez e `a` o de quem sofreu, para a tela mostrar. */
   diz(t, x = {}) { this.log.push({ t, ...x }); }
 }

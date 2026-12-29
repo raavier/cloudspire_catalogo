@@ -1,0 +1,56 @@
+// As fichas com tudo sobre uma peça ou um hex: flutuam com o mouse e viram uma folha embaixo do mapa no toque.
+/* global imagem */
+import { nomeHex, TERRENO } from '../motor/mapa.js';
+import { $, el, icone, rosto, rico } from './util.js';
+import { torresEm } from './mapa.js';
+import { tudo, acha } from './cenas.js';
+
+let P, C; export const usa = (p, c) => { P = p; C = c; };
+export const lado = d => d === 'eu' ? P.cen.jogador : d === 'ia' ? P.cen.ia : 'neutro';
+const TIPO = { minion: 'minion', hero: 'herói', spire: 'torre', equipment: 'equipamento', landmark: 'landmark', 'landmark minion': 'landmark minion' };
+export const nomeTal = t => t.valor == null ? t.nome : t.nome.replace('#', t.valor);
+export const num = (n, v, t, c = n) => el('span', { class: 'num ' + c }, icone(n, c), el('b', {}, String(v)), t && el('small', {}, t));
+const talentos = (l, ia) => l.map(t => { const d = C.talentos[t.nome] || {}; return el('div', { class: 'tal' }, el('b', {}, nomeTal(t)), el('p', {}, rico((ia && d.pt_ia) || d.pt || d.texto || ''))); });
+const conta = l => [...l.reduce((m, n) => m.set(n, (m.get(n) || 0) + 1), new Map())].map(([n, k]) => k > 1 ? `${k} ${n}` : n).join(', ');
+
+/** Uma peça do catálogo, sem estar em jogo. */
+export function daPeca(id, l = 0, grande) {
+  const p = P.peca(id), f = p.lados[l], m = f.melhorias;
+  return el('div', { class: 'cf' }, grande && imagem(f.img, 'm', { alt: f.nome, class: 'grande' }), el('header', {}, !grande && rosto(f.img), el('div', {}, el('h3', {}, f.nome, f.promovido ? ' ★' : ''), el('small', {}, TIPO[p.tipo] || p.tipo, f.custo?.source != null ? ` · custa ${f.custo.source} Source` : f.custo?.cp ? ` · custa ${f.custo.cp} CP` : ''))),
+    el('div', { class: 'nums' }, f.vida != null && num('vida', f.vida, 'vida'), f.ataque != null && num('ataque', f.ataque, 'ataque'), f.movimento != null && num('movimento', f.movimento, 'passos'), m && Object.entries(m).filter(x => x[1]).map(([k, n]) => num(k, n, k)), f.capacidade > 0 && num('estrela', f.capacidade, 'cabem')), talentos(f.talentos || []));
+}
+/** Uma ficha em jogo, com o estado de agora. */
+export function daFicha(x, grande) {
+  const f = P.face(x), p = P.peca(x.peca), forte = P.conta(x, 'fortificação'), r = f.recompensa, alc = P.alcanceDe(x), ult = x.melhorias?.at(-1), extra = x.equip ? P.peca(x.equip).lados[0] : null;
+  const n = []; if (x.spire) n.push(...(P.conta(x, 'ataque') ? [num('ataque', P.conta(x, 'ataque'), P.conta(x, 'ataque') === 1 ? 'dado' : 'dados'), num('alcance', alc, alc === 1 ? 'hex' : 'hexes')] : []), num('fortificação', x.melhorias.length, x.melhorias.length === 1 ? 'golpe para cair' : 'golpes para cair', 'gate'));
+  else if (x.vida != null) { n.push(num('vida', `${x.vida}/${Math.max(x.vida, f.vida)}`, 'vida')); if (forte) n.push(num('fortificação', '+' + forte, 'escudo')); if (f.ataque != null) n.push(num('ataque', P.ataque(x), 'ataque')); if (P.movimento(x)) n.push(num('movimento', P.movimento(x), 'passos')); if (alc > 1) n.push(num('alcance', alc, 'hexes')); }
+  return el('div', { class: 'cf ' + x.dono }, grande && imagem(f.img, 'm', { alt: f.nome, class: 'grande' }), el('header', {}, !grande && rosto(f.img, { classe: x.dono }), el('div', {}, el('h3', {}, P.nome(x).replace('★', ' ★')), el('small', {}, `${lado(x.dono)} · ${TIPO[p.tipo] || p.tipo}`, x.dono === 'ia' && r?.source ? ` · vale ${r.source} Source` : ''))),
+    el('div', { class: 'nums' }, n), x.spire && el('div', { class: 'pilha-mel' }, x.melhorias.map((m, i) => el('span', { class: 'mel-h ' + m + (i === x.melhorias.length - 1 ? ' cai' : ''), title: m }, icone(m)))), x.spire && ult && el('p', { class: 'peq' }, `O próximo golpe tira ${ult}${ult === 'fortificação' ? ', e precisa causar 2 ou mais' : ''}.`),
+    x.grupo?.length ? el('p', { class: 'peq' }, `Embaixo, prontos para assumir: ${conta(x.grupo.map(g => P.nome(g)))}.`) : null, talentos([...f.talentos || [], ...extra?.talentos || []], x.dono === 'ia'));
+}
+function terreno(E, h) {
+  // Só interessa a torre que atiraria em quem está ali, ou em quem parasse num hex vazio.
+  const donos = new Set([...E.unidades, ...E.spires].filter(x => x.h === h).map(x => x.dono)), x = P.hexes.get(h), t = x.t < 0 ? 'dentro da fortaleza' : TERRENO[x.t], diz = (l, q) => l.length ? el('p', { class: 'peq ' + (q === 'ia' ? 'errada' : 'certa') }, `${q === 'ia' ? 'Torres inimigas' : 'Suas torres'} que alcançam aqui: ${l.map(s => `${P.onde(s)}, ${P.conta(s, 'ataque')} dado${P.conta(s, 'ataque') > 1 ? 's' : ''}`).join('; ')}.`) : null;
+  return el('footer', {}, el('p', {}, el('b', {}, nomeHex(h)), ` · ${t}${x.well ? ' · Source well' : ''}`), !donos.has('ia') && diz(torresEm(h), 'ia'), !donos.has('eu') && diz(torresEm(h, 'eu'), 'eu'));
+}
+/** Tudo o que há num hex, no retrato `E`. */
+export function doHex(E, h, grande) {
+  for (const d of ['eu', 'ia']) if (h === P.gate(d)) return el('div', {}, el('div', { class: 'cf ' + d }, el('header', {}, el('span', { class: 'rosto brasao ' + d }, icone('gate')), el('div', {}, el('h3', {}, `Gate ${d === 'eu' ? 'da' : 'dos'} ${lado(d)}`), el('small', {}, d === 'eu' ? 'se chegar a 0, você perde' : 'se chegar a 0, você vence'))), el('div', { class: 'nums' }, num('vida', `${E.gates[d].vida}/10`, 'vida')), el('p', {}, E.fila[d].length ? 'Na pilha, prontos para sair:' : 'Ninguém na pilha.'), E.fila[d].map(u => el('div', { class: 'naf' }, rosto(P.face(u).img, { classe: d }), el('span', {}, P.nome(u), u.grupo.length ? el('small', {}, ` com ${conta(u.grupo.map(g => P.nome(g)))} embaixo`) : null)))));
+  const l = [...E.unidades, ...E.spires].filter(x => x.h === h), m = E.marcos.find(m => m.h === h);
+  return el('div', {}, l.map(x => daFicha(x, grande)), m && (m.aberto || m.visto ? daFicha(m, grande) : el('div', { class: 'cf neutro' }, el('header', {}, el('span', { class: 'rosto brasao neutro' }, '?'), el('div', {}, el('h3', {}, 'Landmark fechado'), el('small', {}, `de ${P.peca(m.peca).terreno_landmark}`))), el('p', {}, 'Uma unidade sua ao lado pode olhar o que é. Pode ser ajuda ou um monstro.'))), P.hexes.has(h) && terreno(E, h));
+}
+export const principal = (E, h) => E.unidades.find(x => x.h === h && !x.poleiro) || E.spires.find(x => x.h === h) || E.unidades.find(x => x.h === h);
+/** A ficha pedida pelos data-* de um elemento do painel. */
+export function doElemento(E, d) { if (d.f) { const x = tudo(E).find(x => String(x.id) === d.f); return x && { corpo: daFicha(x), x }; } if (d.p) { const [id, l] = d.p.split(':'); return { corpo: daPeca(+id, +l) }; } return null; }
+export { acha };
+
+// ---- flutuante
+let espera = 0;
+export function some() { clearTimeout(espera); $('#flutua').hidden = true; }
+export function flutua(corpo, x, y) {
+  clearTimeout(espera); espera = setTimeout(() => {
+    const f = $('#flutua'); f.replaceChildren(corpo); f.hidden = false; f.style.left = f.style.top = '0px'; const r = f.getBoundingClientRect(), m = 10;
+    let a = x + 22, b = y + 14; if (a + r.width > innerWidth - m) a = x - r.width - 22; if (b + r.height > innerHeight - m) b = innerHeight - m - r.height;
+    f.style.left = Math.max(m, a) + 'px'; f.style.top = Math.max(m, b) + 'px';
+  }, 130);
+}

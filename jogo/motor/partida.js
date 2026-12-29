@@ -46,7 +46,7 @@ export class Partida extends Fases {
   }
   *umaWave(w) {
     const x = this.cen.waves[w], em = f => { this.fase = f; this.vez = null; };
-    this.diz(`Wave ${w + 1}`, { titulo: 1 });
+    this.diz(`Wave ${w + 1}`, { titulo: 1, k: 'wave' });
     em('Event'); yield* this.evento();
     em('Income'); this.ganha(x.renda + (this.avancou('Source Drill', 1) ? 3 : 0), 'renda');
     em('Market'); yield* this.mercado(w);
@@ -58,15 +58,15 @@ export class Partida extends Fases {
       for (let r = 1; r <= 60; r++) { this.fontes(); for (const l of x.primeiro === 'eu' ? ['eu', 'ia'] : ['ia', 'eu']) yield* this.turno(l); }
       this.diz('Ninguém mais avança: a wave termina.');
     } catch (e) { if (e !== WAVE) throw e; }
-    this.diz(`Fim da wave ${w + 1}.`, { forte: 1 }); em('Fim da wave'); yield* this.fimDaWave();
+    this.diz(`Fim da wave ${w + 1}.`, { forte: 1, k: 'fimwave' }); em('Fim da wave'); yield* this.fimDaWave();
   }
-  *evento() { const d = this.eventoSabido || this.d6(); this.eventoSabido = null; const e = this.cen.evento[Math.floor((d - 1) / 2)]; this.diz(`Dado de evento: ${d}. ${e.texto}`, { forte: 1 }); if (e.op === 'melhora_heroi') { if (!this.darb.fora) this.darb.melhorias.push(e.tipo); } else if (e.op === 'melhora_spires') yield* this.melhoraIA(e.n, e.tipo); else this.reforco = e.unidade; }
+  *evento() { const d = this.eventoSabido || this.d6(); this.eventoSabido = null; const e = this.cen.evento[Math.floor((d - 1) / 2)]; this.diz(`Dado de evento: ${d}. ${e.texto}`, { forte: 1, k: 'evento', d }); if (e.op === 'melhora_heroi') { if (!this.darb.fora) this.darb.melhorias.push(e.tipo); } else if (e.op === 'melhora_spires') yield* this.melhoraIA(e.n, e.tipo); else this.reforco = e.unidade; }
   pousaElfins() {
     const p = this.pecaFaccao('Elfinkaze');
-    for (const s of this.spires.filter(s => s.dono === 'ia' && this.tem(s, '# Elfin'))) for (let i = 0; i < this.talento(s, '# Elfin').valor && this.noBarracks(p.id) > 0; i++) { this.unidades.push(this.novo(p.id, 0, 'ia', { h: s.h, poleiro: true, roost: this.talento(s, '# Roost').valor })); this.diz(`Um elfinkaze pousa em ${this.onde(s)}.`, { h: s.h }); }
+    for (const s of this.spires.filter(s => s.dono === 'ia' && this.tem(s, '# Elfin'))) for (let i = 0; i < this.talento(s, '# Elfin').valor && this.noBarracks(p.id) > 0; i++) { this.unidades.push(this.novo(p.id, 0, 'ia', { h: s.h, poleiro: true, roost: this.talento(s, '# Roost').valor })); this.diz(`Um elfinkaze pousa em ${this.onde(s)}.`, { h: s.h, k: 'pousa' }); }
   }
   fontes() { for (const m of this.marcos) if (m.aberto && this.tem(m, 'Fountain')) for (const u of this.unidades) if (u.dono !== 'neutro' && vizinhos(m.h).includes(u.h)) this.cura(u, 2, this.nome(m)); }
-  cura(u, n, por) { const v = Math.min(this.face(u).vida, u.vida + n); if (v > u.vida) { u.vida = v; this.diz(`${this.nome(u)} se recupera: ${v} de vida (${por}).`, { h: u.h }); } }
+  cura(u, n, por) { const v = Math.min(this.face(u).vida, u.vida + n); if (v > u.vida) { u.vida = v; this.diz(`${this.nome(u)} se recupera: ${v} de vida (${por}).`, { h: u.h, k: 'cura', a: u.id }); } }
   *fimDaWave() {
     this.vez = null; for (const u of this.unidades.filter(u => this.tem(u, 'Precious'))) this.tira(u);
     for (const m of this.marcos.filter(m => m.aberto && this.tem(m, 'Fountain'))) this.tiraMarco(m);
@@ -79,7 +79,7 @@ export class Partida extends Fases {
 
   // ---- Onslaught
   *turno(l) {
-    this.vez = l; this.diz(l === 'eu' ? `Turno da ${this.cen.jogador}` : `Turno dos ${this.cen.ia}`, { turno: l });
+    this.vez = l; this.diz(l === 'eu' ? `Turno da ${this.cen.jogador}` : `Turno dos ${this.cen.ia}`, { turno: l, k: 'turno' });
     for (const u of [...this.unidades, ...this.fila.eu, ...this.fila.ia]) Object.assign(u, { moveu: false, atacou: false, revidou: false, jaFoi: false, semAtaque: false, atacadaPor: null });
     for (const s of this.spires) s.usou = {};
     for (const p of this.portal.filter(p => p.dono === l)) {
@@ -161,7 +161,7 @@ export class Partida extends Fases {
     }
   }
   *revela(m) {
-    m.aberto = true; this.diz(`${this.nome(m)} é revelado em ${nomeHex(m.h)}.`, { h: m.h, forte: 1 });
+    m.aberto = true; this.diz(`${this.nome(m)} é revelado em ${nomeHex(m.h)}.`, { h: m.h, forte: 1, k: 'revela', peca: m.peca });
     if (this.peca(m.peca).tipo === 'landmark minion') { this.marcos = this.marcos.filter(x => x !== m); this.unidades.push(this.novo(m.peca, 0, 'neutro', { h: m.h })); return; }
     if (this.tem(m, 'Secret Passage')) m.vida = 1;
     if (this.tem(m, 'Unstable Rift')) {
@@ -226,13 +226,13 @@ export class Partida extends Fases {
   alvosRaze(s) { const n = this.alcanceDe(s), l = this.spires.filter(x => x.dono === 'ia' && this.dist(s.h, x.h) <= n).map(x => ({ texto: this.onde(x), hex: x.h, x })); if (this.dist(s.h, this.gate('ia')) <= n) l.push({ texto: 'O gate', hex: this.gate('ia'), gate: true }); return l; }
   *raze(s, a) {
     const o = yield* this.escolhe(`Raze de ${this.onde(s)}: em quê?`, [...a, { texto: 'Desistir', passa: true }]); if (o.passa) return;
-    s.usou.raze = true; const { l, n } = this.dados_(s); this.diz(`${this.onde(s)} atira: ${l.join(' + ')}.`, { h: o.hex, de: s.h });
+    s.usou.raze = true; const { l, n } = this.dados_(s); this.diz(`${this.onde(s)} atira: ${l.join(' + ')}.`, { h: o.hex, de: s.h, k: 'tiro', dados: l, n, q: s.id, a: o.gate ? 'gate:ia' : o.x.id });
     if (!o.gate) return yield* this.fereSpire(o.x, n, { lado: 'eu' });
     yield* this.fereGate('ia', n); this.confereGates(); yield* this.tiraMelhoria(s, {});
   }
   *artilharia() {
     const f = this.facesDe('Artillery'), a = +this.rola(f), o = yield* this.escolhe(`O primeiro dado deu ${a}. Ele é o alcance ou o impacto?`, [{ texto: 'Alcance', alcance: true }, { texto: 'Impacto' }]), b = +this.rola(f), r = o.alcance ? a : b, n = o.alcance ? b : a;
-    this.artilhariaGasta = true; this.avancos.delete('Stronghold1'); this.diz(`Artilharia: alcance ${r}, impacto ${n}.`, { eu: 1, forte: 1 });
+    this.artilhariaGasta = true; this.avancos.delete('Stronghold1'); this.diz(`Artilharia: alcance ${r}, impacto ${n}.`, { eu: 1, forte: 1, k: 'dado' });
     const g = this.gate('eu'), l = [...this.unidades.filter(u => u.dono !== 'eu'), ...this.spires.filter(s => s.dono === 'ia')].filter(x => this.dist(g, x.h) <= r).map(x => ({ texto: this.onde(x), hex: x.h, x }));
     const t = yield* this.escolhe('Em quem?', [...l, { texto: 'Em ninguém', passa: true }]); if (!t.x) return;
     if (t.x.spire) for (let i = 0; i < n && !t.x.fora; i++) yield* this.tiraMelhoria(t.x, { lado: 'eu' }); else yield* this.fere(t.x, n, { lado: 'eu' });

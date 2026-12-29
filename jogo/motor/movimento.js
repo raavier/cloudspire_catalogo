@@ -77,7 +77,7 @@ export class Movimento extends Combate {
 
   *anda(u, rota) {
     const trocas = u.trocas || 0, nome = this.nome(u), de = u.h; u.moveu = true;
-    if (this.fila[u.dono].includes(u)) { this.fila[u.dono] = this.fila[u.dono].filter(x => x !== u); this.unidades.push(u); this.diz(`${nome} sai do gate.`, { h: rota[0].h }); }
+    if (this.fila[u.dono].includes(u)) { this.fila[u.dono] = this.fila[u.dono].filter(x => x !== u); this.unidades.push(u); this.diz(`${nome} sai do gate.`, { h: rota[0].h, k: 'sai', q: u.id }); }
     for (const p of rota) {
       const antes = u.h, cav = this.caverna(antes), h = p.tele || p.h, x = this.unidadeEm(h);
       if (cav && this.heroi(u)) cav.vida = 1;
@@ -91,16 +91,16 @@ export class Movimento extends Combate {
       yield* this.aoEntrar(u);
       if (u.fora || (u.trocas || 0) !== trocas) break;
     }
-    if (!u.fora) this.diz(`${nome}: ${nomeHex(de)} → ${nomeHex(u.h)}.`, { h: u.h, de });
+    if (!u.fora) this.diz(`${nome}: ${nomeHex(de)} → ${nomeHex(u.h)}.`, { h: u.h, de, k: 'anda', q: u.id, rota: [de, ...rota.map(p => p.tele || p.h)] });
   }
-  recolhe(u) { this.tira(u); u.fora = false; u.h = null; u.vida = Math.max(u.vida, this.face(u).vida); this.casa = u; u.volta = this.wave; this.diz(`${this.nome(u)} volta à fortaleza e se recupera.`, { eu: 1, h: this.gate('eu') }); }
+  recolhe(u) { this.tira(u); u.fora = false; u.h = null; u.vida = Math.max(u.vida, this.face(u).vida); this.casa = u; u.volta = this.wave; this.diz(`${this.nome(u)} volta à fortaleza e se recupera.`, { eu: 1, h: this.gate('eu'), k: 'casa', a: u.id }); }
   *desloca(x, para, por) {
     if (this.hexes.get(para).t < 0 || !this.livre(para)) { // gate, ou hex com outra ficha: vai para um vizinho
       if (para === this.gates[x.dono]?.h && this.heroi(x) && x.dono === 'eu') return this.recolhe(x);
       let l = vizinhos(x.h).filter(v => this.hexes.get(v)?.t >= 0 && this.livre(v)); const bons = l.filter(v => this.andavel(x, v)); if (bons.length) l = bons;
       const o = yield* this.escolhe(`Para onde vai ${this.nome(x)}, deslocado?`, l.map(h => ({ texto: nomeHex(h), hex: h }))); if (o) para = o.hex;
     }
-    x.h = para; this.diz(`${this.nome(por)} desloca ${this.nome(x)} para ${nomeHex(para)}.`, { h: para }); yield* this.aoEntrar(x);
+    x.h = para; this.diz(`${this.nome(por)} desloca ${this.nome(x)} para ${nomeHex(para)}.`, { h: para, k: 'desloca', q: por.id, a: x.id }); yield* this.aoEntrar(x);
   }
   *passagem(u, m) {
     const o = yield* this.escolhe('A passagem secreta troca de lugar com qual landmark fechado?', this.trocasDaCaverna(m).map(x => ({ texto: nomeHex(x.h), hex: x.h, x }))), a = m.h;
@@ -126,8 +126,8 @@ export class Movimento extends Combate {
       yield* this.builder(u, 'antes'); if (mudou()) return;
       if (this.tem(u, 'Anarchy')) { const d = this.d6(); this.diz(`Anarchy: ${d}.`, { h: u.h }); if (d >= 5) { this.descarteMercado.push(u.peca); this.diz(`${this.nome(u)} vai embora.`, { h: u.h }); this.sai(u); return; } }
       if (this.tem(u, 'Unruly')) {
-        let r = this.rola(this.dadoForsaken); this.diz(`Dado forsaken: ${r}.`, { h: u.h });
-        if (this.avancou('Honor Pit', 3) && (yield* this.confirma(`O dado forsaken deu "${r}". Rolar de novo?`, 'Rolar de novo', 'Aceitar'))) { r = this.rola(this.dadoForsaken); this.diz(`Dado forsaken: ${r}.`, { h: u.h }); }
+        let r = this.rola(this.dadoForsaken); this.diz(`Dado forsaken: ${r}.`, { h: u.h, k: 'dado', q: u.id });
+        if (this.avancou('Honor Pit', 3) && (yield* this.confirma(`O dado forsaken deu "${r}". Rolar de novo?`, 'Rolar de novo', 'Aceitar'))) { r = this.rola(this.dadoForsaken); this.diz(`Dado forsaken: ${r}.`, { h: u.h, k: 'dado', q: u.id }); }
         if (r === 'não move') { u.moveu = true; u.parado = true; return; } if (r === 'não ataca') u.semAtaque = true;
       }
     }
@@ -189,7 +189,7 @@ export class Movimento extends Combate {
   *moveElfin(u) {
     const o = yield* this.escolhe(`Onde ${this.nome(u)} explode?`, this.destinosElfin(u).map(c => ({ texto: nomeHex(c.fim), hex: c.fim, c })), { de: u.h }); if (!o) return;
     yield* this.anda(u, o.c.rota); if (u.fora) return;
-    const v = vizinhos(u.h); this.diz(`Glidebomb de ${this.onde(u)}: 2 de dano em volta.`, { h: u.h, forte: 1 }); this.tira(u);
+    const v = vizinhos(u.h); this.diz(`Glidebomb de ${this.onde(u)}: 2 de dano em volta.`, { h: u.h, forte: 1, k: 'bomba', q: u.id }); this.tira(u);
     for (const x of this.unidades.filter(x => v.includes(x.h) && !(x.dono !== 'neutro' && this.fogueira[x.dono] && this.heroi(x)))) yield* this.fere(x, 2, { lado: 'ia' });
     for (const s of this.spires.filter(s => v.includes(s.h))) yield* this.fereSpire(s, 2, { lado: 'ia' });
     for (const g of ['eu', 'ia']) if (v.includes(this.gate(g))) yield* this.fereGate(g, 2);

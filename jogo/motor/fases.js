@@ -74,7 +74,7 @@ export class Fases extends Movimento {
       const m = this.peca(peca).lados[lado].melhorias, p = permuta(MELHORIAS.flatMap(t => Array(m[t] || 0).fill(t)));
       pilha = (yield* this.escolhe('Em que ordem ficam as melhorias, de cima para baixo? A de baixo sai primeiro.', p.map(l => ({ texto: l.join(', '), pilha: l })))).pilha;
     }
-    const s = { id: ++this.contador, spire: true, peca, lado, dono, h, melhorias: [...pilha], usou: {} }; this.spires.push(s); this.diz(`${this.onde(s)} foi construída.`, { h, eu: dono === 'eu' }); return s;
+    const s = { id: ++this.contador, spire: true, peca, lado, dono, h, melhorias: [...pilha], usou: {} }; this.spires.push(s); this.diz(`${this.onde(s)} foi construída.`, { h, eu: dono === 'eu', k: 'obra', a: s.id }); return s;
   }
   custoMelhoria(s, m) { return m === 'fortificação' ? 2 : s.melhorias.length + 1; }
   melhoraveis() { return this.minhasSpires().filter(s => s.melhorias.length < this.capacidade(s) && this.source >= Math.min(2, s.melhorias.length + 1)); }
@@ -84,7 +84,7 @@ export class Fases extends Movimento {
     while (s.melhorias.length < this.capacidade(s)) {
       const o = yield* this.escolhe(`${this.onde(s)}: ${s.melhorias.join(', ')}. O que vai para baixo?`, [...MELHORIAS.filter(m => this.custoMelhoria(s, m) <= this.source).map(m => ({ texto: `${m}, ${this.custoMelhoria(s, m)} Source`, melhoria: m })), { texto: 'Parar aqui', passa: true }]);
       if (o.passa) break;
-      this.source -= this.custoMelhoria(s, o.melhoria); s.melhorias.push(o.melhoria); fez = true; this.diz(`${this.onde(s)} ganha ${o.melhoria}.`, { h: s.h, eu: 1 });
+      this.source -= this.custoMelhoria(s, o.melhoria); s.melhorias.push(o.melhoria); fez = true; this.diz(`${this.onde(s)} ganha ${o.melhoria}.`, { h: s.h, eu: 1, k: 'obra', a: s.id });
     }
     return fez;
   }
@@ -121,7 +121,7 @@ export class Fases extends Movimento {
     const feitas = new Set();
     for (let i = 0; i < n; i++) {
       const o = yield* this.escolhe(`Os ${this.cen.ia} põem ${tipo} embaixo de uma spire. Qual?`, this.spires.filter(s => s.dono === 'ia' && !feitas.has(s)).map(s => ({ texto: `${this.onde(s)}: ${s.melhorias.join(', ')}`, hex: s.h, s }))); if (!o) return;
-      feitas.add(o.s); o.s.melhorias.push(tipo); this.diz(`${this.onde(o.s)} ganha ${tipo}.`, { h: o.s.h });
+      feitas.add(o.s); o.s.melhorias.push(tipo); this.diz(`${this.onde(o.s)} ganha ${tipo}.`, { h: o.s.h, k: 'obra', a: o.s.id });
     }
   }
 

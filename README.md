@@ -6,11 +6,14 @@ App pessoal, de acesso restrito: catálogo de um jogo de tabuleiro e um cenário
 - Os textos aparecem em português (campos `pt` dos dados); o botão "Ver o original em inglês" troca, e a escolha fica no aparelho.
 - `nucleo.js`: lê `catalogo.json` e as imagens do repositório privado e guarda no aparelho.
 - `conta.js`: criar conta e entrar.
+- `fontes/`: Cinzel e Alegreya Sans, com as licenças (OFL).
 
 ## Jogo
 
 - `jogo/motor/`: as regras, sem tela. A partida é determinística: `{config, respostas}` refaz tudo, e é isso que se guarda (no aparelho, por enquanto). Cada arquivo estende o anterior: `nucleo` (perguntas, sorteio, desfazer), `tabuleiro` (consultas), `combate`, `movimento`, `fases` (Market, Build, Prep), `partida` (set-up, Onslaught, fim).
-- `jogo/jogo.js`: a tela. Mostra o pedido atual do motor e devolve a opção escolhida.
+- `jogo/jogo.js`: a tela. Mostra o pedido atual do motor e devolve a opção escolhida. Em `jogo/tela/`:
+  - `cenas.js`: guarda como estava a mesa a cada linha do diário e junta as linhas em cenas, mostradas uma a uma. Usa as etiquetas que o motor põe em `diz` (`k`, o tipo; `q`, quem fez; `a`, quem sofreu), que não mudam regra nem sorteio.
+  - `mapa.js`: mapa, câmera, gestos e efeitos. `cartao.js`: as fichas de informação (flutuam com o mouse; no toque, abrem embaixo). `ajuda.js`: explicações das perguntas e das cenas. `util.js`: elementos e ícones.
 - O cenário (mapa, waves, objetivos) vem de `jogo` no `catalogo.json`. Mudou uma regra de modo que partidas guardadas não se refaçam? Some 1 em `VERSAO`, no `jogo.js`.
 
 ## Contas
