@@ -3,7 +3,9 @@ import { FIM, WAVE } from './nucleo.js';
 import { hexesDaIlha, vizinhos, k, cr, TERRENO, nomeHex } from './mapa.js';
 import { MELHORIAS } from './tabuleiro.js';
 
-/** Uma partida solo. `config` = {cenario, semente}. */
+/** Some 1 quando uma correção mudar as opções oferecidas, e faça a mudança valer só a partir dela: assim as partidas salvas continuam. */
+export const REVISAO = 2;
+/** Uma partida solo. `config` = {cenario, semente, revisao}; a revisão diz com que correções de regra ela começou (ver REVISAO). */
 export class Partida extends Fases {
   tipoTerreno(t) { return TERRENO.indexOf(t); }
   facesDe(nome) { return this.dados.dados.find(d => d.nome === nome).faces; }

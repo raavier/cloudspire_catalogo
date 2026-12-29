@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { nova, joga, DADOS } from './base.js';
 import { Partida } from '../motor/partida.js';
 import { vizinhos } from '../motor/mapa.js';
+import { doNovo } from '../tela/cenas.js';
 import { FIM, WAVE } from '../motor/nucleo.js';
 
 /** Mesa vazia para montar uma situação: sem unidades, spires nem landmarks. */
@@ -146,4 +147,14 @@ test('prep: grupo do menor movimento em cima ao maior embaixo, CP e herói únic
 test('waves da IA como no cenário', () => {
   const p = mesa(); const f = [['[Harrier★, Harrier★, Harrier★]'], ['[Harrier★, Harrier★], [Joust, Harrier★]'], ['Harrier★, [Joust★, Harrier★, Harrier★], Darb★'], ['[Windrush, Royal Talon], [Harrier★, Harrier★, Harrier★]']];
   f.forEach(([t], w) => { p.fila.ia = []; p.preparoIA(w); assert.equal(p.textoFila('ia'), t); }); p.fila.ia = []; p.reforco = 'Joust*'; p.preparoIA(0); assert.equal(p.textoFila('ia'), '[Harrier★, Harrier★, Harrier★], Joust★');
+});
+test('prep: a unidade com Transport só é oferecida se sobrar um minion para ir embaixo', () => {
+  const abre = (cp, revisao) => { const p = mesa(); if (!revisao) delete p.config.revisao; p.cen = structuredClone(p.cen); Object.assign(p.cen.waves[0], { cp, extra: null }); const l = []; roda(p.preparo(0), q => { l.push(q.opcoes.map(o => o.texto)); return l.length === 1 && l[0].some(t => /^Source Siege/.test(t)) ? 'Source Siege' : q.opcoes.length - 1; }); return [p, l]; };
+  assert(!abre(7, 2)[1][0].some(t => /Source Siege/.test(t)), '7 CP: sobra 1, e o minion mais barato custa 2');
+  const [p, l] = abre(8, 2); assert(l[1].length > 0 && l[1].every(t => / embaixo de Source Siege/.test(t)), 'depois dele, só o passageiro'); assert.equal(p.fila.eu[0].grupo.length, 1);
+  assert(abre(7)[1][0].some(t => /^Source Siege/.test(t)), 'partida antiga: as opções não mudam');
+});
+test('diário: o mais recente em cima, com os títulos sobre as linhas deles', () => {
+  const l = [{ t: 'a' }, { t: 'W1', titulo: 1 }, { t: 'b' }, { t: 'c' }, { t: 'T1', turno: 'eu' }, { t: 'd' }, { t: 'e' }, { t: 'T2', turno: 'ia' }, { t: 'f' }, { t: 'W2', titulo: 1 }, { t: 'g' }], antes = JSON.stringify(l);
+  assert.equal(doNovo(l).map(n => n.t).join(' '), 'W2 g W1 T2 f T1 e d c b a'); assert.equal(JSON.stringify(l), antes, 'o diário do motor não muda'); assert.deepEqual(doNovo([]), []);
 });

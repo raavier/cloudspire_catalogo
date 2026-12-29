@@ -34,3 +34,8 @@ function donoDe(e, E) {
   const x = (e.q != null && (acha(E, e.q) || acha(e.E, e.q))) || (e.q == null && e.a != null && (acha(E, e.a) || acha(e.E, e.a))); return x?.dono || (e.eu ? 'eu' : 'ia');
 }
 export const violenta = c => LUTA.has(c.tipo);
+/** O diário com o mais recente em cima. O título da wave e o do turno continuam acima das linhas deles. */
+export function doNovo(log) {
+  const vira = (l, titulo, dentro) => { const g = []; for (const n of l) if (titulo(n) || !g.length) g.push([n]); else g.at(-1).push(n); return g.reverse().flatMap(b => titulo(b[0]) ? [b[0], ...dentro(b.slice(1))] : dentro(b)); };
+  return vira(log, n => n.titulo, w => vira(w, n => n.turno, t => t.reverse()));
+}

@@ -163,7 +163,7 @@ export class Fases extends Movimento {
   promovido(id) { const n = this.peca(id).lados[0].nome; return { Aegis: ['Assembly', 1], Architect: ['Assembly', 2], Battleborn: ['Honor Pit', 1], Dispatch: ['Honor Pit', 2], Forsaken: ['Honor Pit', 3], 'Source Siege': ['Smelter', 2] }[n]; }
   *preparo(w) {
     const x = this.cen.waves[w]; let cp = x.cp, heroi = this.casa, extra = x.extra, fechado = false; const fila = this.fila.eu, mercs = () => this.meus.filter(id => /minion/.test(this.peca(id).tipo)); this.cp = cp;
-    const faccao = this.dados.pecas.filter(p => p.conjunto === this.cen.jogador && p.tipo === 'minion');
+    const faccao = this.dados.pecas.filter(p => p.conjunto === this.cen.jogador && p.tipo === 'minion'), ladoDe = p => { const av = this.promovido(p.id); return av && this.avancou(...av) ? 1 : 0; }, custoMerc = id => this.peca(id).tipo === 'landmark minion' ? 2 : 0;
     for (;;) {
       this.cp = cp; const ult = fila.at(-1), ops = [], base = ult && (ult.grupo.at(-1) || ult);
       const cabeEmbaixo = n => {
@@ -173,16 +173,21 @@ export class Fases extends Movimento {
         return this.temReliquia('Beginner') || this.movimento(n) >= this.movimento(base);
       };
       const presa = ult && this.tem(ult, 'Transport') && !ult.grupo.length;
+      // Transport exige um minion embaixo: a unidade só é oferecida se couber mais alguém. As partidas de antes da revisão 2 seguem sem isto, para as escolhas salvas não mudarem de número.
+      const temPassageiro = (n, custo) => {
+        const serve = (peca, lado, c) => c <= cp - custo && !['Transport', 'Stubborn', 'Lone Wolf'].some(t => this.tem({ peca, lado, melhorias: [] }, t));
+        return !(this.config.revisao >= 2) || !this.tem(n, 'Transport') || faccao.some(p => this.noBarracks(p.id) > 0 && (extra === p.lados[0].nome + '*' && serve(p.id, 1, 0) || serve(p.id, ladoDe(p), p.lados[ladoDe(p)].custo.cp))) || mercs().some(id => serve(id, 0, custoMerc(id)));
+      };
       const poe = (peca, lado, custo, fim) => {
-        const n = { peca, lado, melhorias: [] }, nome = this.nome(n), r = custo ? `${custo} CP` : 'de graça';
+        const n = { peca, lado, melhorias: [] }, nome = this.nome(n), r = custo ? `${custo} CP` : 'de graça'; if (!temPassageiro(n, custo)) return;
         if (!presa && !fechado) ops.push({ texto: `${nome}, ${r}`, n, custo, fim, peca, lado }); if (!fechado && cabeEmbaixo(n)) ops.push({ texto: `${nome} embaixo de ${this.nome(base)}, ${r}`, n, custo, fim, peca, lado, embaixo: true });
       };
       for (const p of faccao) if (this.noBarracks(p.id) > 0) {
-        const av = this.promovido(p.id), lado = av && this.avancou(...av) ? 1 : 0, c = p.lados[lado].custo.cp;
+        const lado = ladoDe(p), c = p.lados[lado].custo.cp;
         if (extra === p.lados[0].nome + '*') poe(p.id, 1, 0, () => { extra = null; });
         if (c <= cp) poe(p.id, lado, c);
       }
-      for (const id of mercs()) poe(id, 0, this.peca(id).tipo === 'landmark minion' ? 2 : 0, () => this.meus.splice(this.meus.indexOf(id), 1));
+      for (const id of mercs()) poe(id, 0, custoMerc(id), () => this.meus.splice(this.meus.indexOf(id), 1));
       if (heroi && !presa) ops.push({ texto: `${this.nome(heroi)}, de graça`, heroi: true, peca: heroi.peca, lado: heroi.lado });
       const validas = ops.filter(o => !o.custo || o.custo <= cp);
       if (!validas.length) break;

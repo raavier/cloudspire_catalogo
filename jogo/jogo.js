@@ -1,9 +1,10 @@
 // Tela da partida. As regras estão em motor/ e o desenho em tela/; aqui se junta tudo e se devolve a escolha ao motor.
 /* global Conta, S, lerCatalogo, imagem */
 import { nomeHex } from './motor/mapa.js';
+import { REVISAO } from './motor/partida.js';
 import { $, el, poe, icone, rosto, rico, le } from './tela/util.js';
 import { FASES, ajudaDa, PORQUE } from './tela/ajuda.js';
-import { PartidaFilmada, retrato, filma, cenas, acha } from './tela/cenas.js';
+import { PartidaFilmada, retrato, filma, cenas, acha, doNovo } from './tela/cenas.js';
 import * as M from './tela/mapa.js';
 import * as K from './tela/cartao.js';
 
@@ -18,7 +19,7 @@ function guarda() { if (P.fim) localStorage.removeItem(chave(GUARDA)); else loca
 const cenario = () => C.jogo.ignition, porNome = n => C.pecas.find(p => p.lados[0].nome === n);
 function inicio(nota) {
   para(); P = null; $('#vJogo').hidden = true; const v = $('#vInicio'), J = cenario(), g = le(chave(GUARDA)), m = le(chave(MELHOR)), h = porNome(J.heroi.nome), i = porNome(J.heroi_ia.nome); v.hidden = false; $('#carga').hidden = true;
-  const novo = () => { if (g && !confirm('Começar outra partida apaga a que está em andamento. Continuar?')) return; const [p, linhas] = filma(() => new PartidaFilmada(C, { cenario: 'ignition', semente: crypto.getRandomValues(new Uint32Array(1))[0] })); P = p; guarda(); abre(); if (linhas.length) toca(cenas(linhas, linhas[0].E)); };
+  const novo = () => { if (g && !confirm('Começar outra partida apaga a que está em andamento. Continuar?')) return; const [p, linhas] = filma(() => new PartidaFilmada(C, { cenario: 'ignition', semente: crypto.getRandomValues(new Uint32Array(1))[0], revisao: REVISAO })); P = p; guarda(); abre(); if (linhas.length) toca(cenas(linhas, linhas[0].E)); };
   poe(v, el('p', {}, el('a', { href: '../' }, '← Catálogo')), el('div', { class: 'duelo' }, imagem(h.lados[0].img, 'm', { class: 'eu', alt: h.lados[0].nome }), el('div', {}, el('p', { class: 'olho' }, `Solo · ${J.waves.length} waves · caixa base`), el('h1', {}, J.nome), el('p', { class: 'peq' }, `${J.jogador} contra ${J.ia}`)), imagem(i.lados[0].img, 'm', { class: 'ia', alt: i.lados[0].nome })),
     nota && el('p', { class: 'aviso' }, nota), el('p', {}, J.resumo),
     g && el('button', { class: 'pri op', onclick: () => continua(g) }, `Continuar a partida (wave ${g.wave})`), el('button', { class: g ? 'op' : 'pri op', onclick: novo }, g ? 'Começar outra' : 'Começar'),
@@ -125,7 +126,7 @@ function painel() {
   }
   if (P.fim) M.opcoes([]);
   if (P.podeDesfazer && !P.fim) pe.append(el('button', { onclick() { P.desfazer(); P.marcaLog = P.log.length; foco = null; ultimo = null; guarda(); acabou(); } }, '↶ Desfazer')); if (ultimo?.length) pe.append(el('button', { onclick: () => toca(ultimo, true) }, '↺ Rever as cenas'));
-  poe($('#quadro'), el('div', { class: 'caixa' + (P.vez === 'ia' ? ' ia' : '') }, el('p', { class: 'olho' }, vezDe), pergunta, extra, ops, pe), el('details', { id: 'novas', open: abertas.has('novas'), ontoggle: lembra('novas') }, el('summary', {}, 'O que acabou de acontecer'), novas.length ? el('ol', {}, novas.map(linha)) : el('p', { class: 'peq' }, 'Nada ainda.')));
+  poe($('#quadro'), el('div', { class: 'caixa' + (P.vez === 'ia' ? ' ia' : '') }, el('p', { class: 'olho' }, vezDe), pergunta, extra, ops, pe), el('details', { id: 'novas', open: abertas.has('novas'), ontoggle: lembra('novas') }, el('summary', {}, 'O que acabou de acontecer'), novas.length ? el('ol', {}, doNovo(novas).map(linha)) : el('p', { class: 'peq' }, 'Nada ainda.')));
 }
 const lembra = k => function () { if (this.open) abertas.add(k); else abertas.delete(k); };
 /** Quem está em jogo e quem ainda vem, dos dois lados. */
@@ -143,7 +144,7 @@ function mesa() {
     dobra('jogo', 'Torres e landmarks', el('div', { class: 'fichas' }, [...P.spires, ...P.marcos.filter(m => m.aberto)].map(f))),
     dobra('meu', 'O que é seu', el('div', { class: 'fichas' }, P.casa && f(P.casa), P.meus.map(p)), P.terras.map(t => el('p', {}, `Earthscape ${P.terra(t).numero} por colocar.`)), [...P.minhasReliquias, ...P.ativasReliquias].map(id => el('div', { class: 'tal' }, el('b', {}, P.carta(id).nome), el('p', {}, cartaPt(id)))), av.map(([e, a]) => el('div', { class: 'tal' }, el('b', {}, `${e.nome}: ${a.nome}`), el('p', {}, rico(a.pt || a.texto)))), !P.casa && !P.meus.length && !P.terras.length && !P.minhasReliquias.length && !av.length && el('p', { class: 'peq' }, 'Nada guardado ainda.')),
     dobra('loja', 'Market', el('div', { class: 'fichas' }, P.oferta.map(p)), P.baralhoTerras.length ? el('p', { class: 'peq' }, `Earthscape à venda: ${P.terra(P.baralhoTerras.at(-1)).numero}, por 2 Source.`) : null),
-    Object.assign(sobre(), { open: abertas.has('cen'), ontoggle: lembra('cen') }), dobra('log', 'Diário completo', el('ol', { class: 'diario' }, P.log.map(linha))), dobra('ritmo', 'Ritmo do jogo', seletor()));
+    Object.assign(sobre(), { open: abertas.has('cen'), ontoggle: lembra('cen') }), dobra('log', 'Diário completo', el('ol', { class: 'diario' }, doNovo(P.log).map(linha))), dobra('ritmo', 'Ritmo do jogo', seletor()));
 }
 function topo() {
   const w = Math.max(1, E.wave), i = FASES.findIndex(f => f[0] === E.fase), m = (c, t, v) => el('span', { class: 'medida ' + c, title: t }, icone(c), el('b', {}, String(v)), el('small', {}, t));
