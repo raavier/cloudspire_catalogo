@@ -64,6 +64,9 @@ for(const t of ['mov','tiros','luta'])assert(tipos.has(t),'faltou a cena '+t);if
 const estado=()=>s.$$eval('#c_pecas>g:not(.sai)',l=>l.map(g=>g.getAttribute('class')+g.style.transform+g.textContent).sort().join('|'));const naTela=await estado();await s.reload();await s.click('#vInicio button.pri');assert.equal(await estado(),naTela,'a tela depois das cenas é a da partida guardada');
 // ficha ao passar o mouse: no mapa e no painel
 await s.mouse.move(5,300);const f=await (await s.$('#c_pecas .ficha-m.ia .aro')).boundingBox();await s.mouse.move(f.x+f.width/2,f.y+f.height/2);await s.waitForSelector('#flutua:not([hidden]) h3');await limpo(s,'#flutua');await foto(s,'j_flutua');await s.mouse.move(5,300);await s.waitForSelector('#flutua',{state:'hidden'});await s.hover('.peao');await s.waitForSelector('#flutua:not([hidden]) h3');
+// tabuleiros: todo avanço aparece, com a situação e o efeito; o do inimigo avisa que nada vale
+for(const[i,d]of['ia','eu'].entries()){await s.click(`.forca.${d} .tabu-b`);const F=C.faccoes.find(f=>f.nome===C.jogo.ignition[d==='eu'?'jogador':'ia']);assert.equal(await s.$$eval('#dlg .niv',l=>l.length),F.estruturas.flatMap(e=>e.avancos).length);assert.equal(await s.$$eval('#dlg .niv p',l=>l.filter(p=>!p.textContent).length),0);if(!i)assert.match(await s.textContent('#dlg'),/não têm nenhum avanço/);await limpo(s,'#dlg');await foto(s,'j_tabuleiro_'+d);await s.click('#dlg button.pri')}
+assert.equal(await s.$$eval('.obra-m',l=>l.length),12);
 await s.click('[data-c=perigo]');assert(await s.$$eval('#c_perigo polygon',l=>l.length)>0)};
 // celular: tocar mostra a ficha e só o botão age
 const toque=async()=>{const d=await abre(390,844,'direto',true);await d.click('button.pri');for(let i=0;i<60&&!await d.$('.curtas .chip');i++)await (await d.$('#ops button')).click();

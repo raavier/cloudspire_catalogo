@@ -7,6 +7,7 @@ import { FASES, ajudaDa, PORQUE } from './tela/ajuda.js';
 import { PartidaFilmada, retrato, filma, cenas, acha, doNovo } from './tela/cenas.js';
 import * as M from './tela/mapa.js';
 import * as K from './tela/cartao.js';
+import * as T from './tela/tabuleiro.js';
 
 const VERSAO = 1, GUARDA = 'cs_partida', MELHOR = 'cs_melhor', RITMO = 'cs_ritmo';
 let C, P, E, tecla = null, foco = null, filme = null, ultimo = null, abertas = new Set(localStorage.getItem('cs_ritmo') === 'direto' ? ['novas'] : []);
@@ -28,7 +29,7 @@ function inicio(nota) {
 function sobre() { const J = cenario(), l = x => el('ul', {}, x.map(t => el('li', {}, t))); return el('details', {}, el('summary', {}, 'Objetivos e regras do cenário'), el('h3', {}, 'Vencer: ao menos um'), l(J.objetivos.map(o => o.texto)), el('h3', {}, 'Perder'), l(J.derrota), el('h3', {}, 'Regras'), l(J.regras), el('h3', {}, 'Dado de evento'), l(J.evento.map((e, i) => `${i * 2 + 1}–${i * 2 + 2}: ${e.texto}`)), el('h3', {}, 'Waves'), l(J.waves.map((_, i) => textoWave(i)))); }
 const textoWave = i => { const J = cenario(), w = J.waves[i]; return `${i + 1}: começa ${w.primeiro === 'eu' ? J.jogador : J.ia}; ${w.cp} CP${w.extra ? ' e um ' + w.extra.replace('*', '★') + ' de graça' : ''}; ${J.ia}: ${w.ia.map(g => g.length > 1 ? `[${g.join(', ')}]` : g[0]).join(', ').replaceAll('*', '★')}.`; };
 function continua(g) { try { if (g.v !== VERSAO) throw 0; P = new PartidaFilmada(C, g.config, g.respostas); } catch { localStorage.removeItem(chave(GUARDA)); return inicio('O jogo mudou desde aquela partida, e ela não pode mais ser continuada.'); } abre(); }
-function abre() { $('#vInicio').hidden = true; $('#vJogo').hidden = false; ultimo = null; foco = null; K.usa(P, C); M.prepara(P, C, { toca: tocaHex, sobre: sobreHex, ficha: fichaDoHex }); E = retrato(P); M.mostra(E); M.enquadra(); desenha(); M.foca(alvosDoPedido().length ? alvosDoPedido() : [heroiEm()], true); }
+function abre() { $('#vInicio').hidden = true; $('#vJogo').hidden = false; ultimo = null; foco = null; K.usa(P, C); T.usa(P, C); M.prepara(P, C, { toca: tocaHex, sobre: sobreHex, ficha: fichaDoHex }); E = retrato(P); M.mostra(E); M.enquadra(); desenha(); M.foca(alvosDoPedido().length ? alvosDoPedido() : [heroiEm()], true); }
 const heroiEm = () => P.unidades.find(u => u.dono === 'eu' && P.heroi(u))?.h || P.gate('eu'), alvosDoPedido = () => [...new Set(P.pedido?.opcoes.flatMap(o => [o.hex, o.de]).filter(Boolean) || [])];
 
 // ---- cenas: o que aconteceu, um passo de cada vez
@@ -75,7 +76,8 @@ function painelCena() {
 function seletor() { const r = ritmo(); return el('div', { class: 'ritmo', role: 'group', 'aria-label': 'Ritmo do jogo' }, [['passo', 'Passo a passo'], ['auto', 'Automático'], ['direto', 'Sem cenas']].map(([v, t]) => el('button', { 'aria-pressed': String(r === v), onclick() { localStorage.setItem(RITMO, v); if (v === 'direto') abertas.add('novas'); if (!filme) return desenha(); if (v === 'direto') return acabou(); $('.ritmo').replaceWith(seletor()); if (filme.b >= filme.l[filme.i].passos.length) { clearTimeout(filme.relogio); if (v === 'auto') filme.relogio = setTimeout(proxima, 900); } } }, t))); }
 
 // ---- fichas: com o mouse, flutuam; no toque, abrem embaixo do mapa
-function sobreHex(h, e) {
+function sobreHex(h, e, t) {
+  if (t && $('#folha').hidden) { M.raio(null); K.flutua(T.daMarca(t), e.clientX, e.clientY); return; }
   if (!h || !$('#folha').hidden) { K.some(); M.raio(null); return; }
   M.raio(K.principal(E, h)); K.flutua(K.doHex(E, h), e.clientX, e.clientY);
 }
@@ -83,8 +85,9 @@ function dialogo(...f) { const d = $('#dlg'); K.some(); poe(d, f, el('button', {
 const fichaDoHex = h => dialogo(K.doHex(E, h, true));
 function fechaFolha() { $('#folha').hidden = true; if (E) { M.raio(null); M.acende([]); } }
 function folha(corpo, botoes, hs = [], x) { K.some(); const f = $('#folha'); poe(f, el('button', { class: 'fecha', 'aria-label': 'Fechar', onclick: fechaFolha }, '✕'), el('div', { class: 'rola' }, corpo), botoes?.length ? el('div', { class: 'cont' }, botoes) : null); f.hidden = false; M.acende(hs); M.raio(x); }
-function tocaHex(h, dedo) {
-  if (filme) return adiante(); if (!h) return fechaFolha();
+const abreTabuleiro = d => innerWidth < 860 ? folha(T.doTabuleiro(d)) : dialogo(T.doTabuleiro(d));
+function tocaHex(h, dedo, t) {
+  if (filme) return adiante(); if (t) return abreTabuleiro(t.split(':')[0]); if (!h) return fechaFolha();
   const is = P.pedido?.opcoes.flatMap((o, i) => o.hex === h ? [i] : []) || [];
   if (dedo) return folha(K.doHex(E, h), is.map((i, k) => el('button', { class: k ? '' : 'pri', onclick: () => responde(i) }, verbo(P.pedido.opcoes[i]))), [h], K.principal(E, h));
   if (is.length === 1) responde(is[0]); else if (is.length) { foco = h; desenha(); } else fichaDoHex(h);
@@ -132,7 +135,7 @@ const lembra = k => function () { if (this.open) abertas.add(k); else abertas.de
 /** Quem está em jogo e quem ainda vem, dos dois lados. */
 function forcas() {
   const barra = (n, d) => el('div', { class: 'barra ' + d, role: 'img', 'aria-label': `${n} de 10` }, Array.from({ length: 10 }, (_, i) => el('i', { class: i < n ? 'cheio' : null }))), peao = (u, c) => el('span', { class: 'peao ' + (c || ''), 'data-f': u.id, tabindex: 0, role: 'button', 'aria-label': P.nome(u), onclick: () => abreFicha(u.id) }, rosto(P.face(u).img, { classe: u.dono }), u.vida != null && el('b', {}, String(P.resistencia(u))), u.grupo?.length > 0 && el('i', {}, '+' + u.grupo.length));
-  const l = d => { const u = E.unidades.filter(u => u.dono === d), f = E.fila[d]; return el('div', { class: 'forca ' + d }, el('header', {}, el('b', {}, d === 'eu' ? P.cen.jogador : P.cen.ia), icone('gate', d), barra(E.gates[d].vida, d), el('span', { class: 'n' }, String(E.gates[d].vida))), el('div', { class: 'peoes' }, d === 'eu' && E.casa && peao(E.casa, 'casa'), u.map(x => peao(x)), f.length > 0 && el('small', {}, 'no gate:'), f.map(x => peao(x, 'espera')), !u.length && !f.length && !(d === 'eu' && E.casa) && el('small', {}, 'ninguém em jogo'))); };
+  const l = d => { const u = E.unidades.filter(u => u.dono === d), f = E.fila[d]; return el('div', { class: 'forca ' + d }, el('header', {}, el('b', {}, d === 'eu' ? P.cen.jogador : P.cen.ia), icone('gate', d), barra(E.gates[d].vida, d), el('span', { class: 'n' }, String(E.gates[d].vida))), el('div', { class: 'peoes' }, d === 'eu' && E.casa && peao(E.casa, 'casa'), u.map(x => peao(x)), f.length > 0 && el('small', {}, 'no gate:'), f.map(x => peao(x, 'espera')), !u.length && !f.length && !(d === 'eu' && E.casa) && el('small', {}, 'ninguém em jogo')), T.resumo(d, abreTabuleiro)); };
   poe($('#forcas'), l('ia'), l('eu'));
 }
 function abreFicha(id) { const x = acha(E, id); if (!x) return; if (innerWidth < 860) { folha(K.daFicha(x), null, [x.h], x); M.foca([x.h]); } else dialogo(K.daFicha(x, true)); }

@@ -1,6 +1,7 @@
 // O mapa em SVG. `mostra(E)` desenha um retrato da mesa; as fichas têm nó próprio por id, e por isso deslizam de um hex a outro.
 import { cr, hexesDaIlha, nomeHex } from '../motor/mapa.js';
 import { $, sv, img, TRACO } from './util.js';
+import { marcas } from './tabuleiro.js';
 
 export const R = 100, H = R * Math.sqrt(3) / 2;
 const xy = h => { const [c, r] = cr(h); return [c * 1.5 * R, r * H]; }, em = h => `translate(${xy(h).map(n => n.toFixed(1))})`;
@@ -8,13 +9,14 @@ const HEX = [[1, 0], [.5, 1], [-.5, 1], [-1, 0], [-.5, -1], [.5, -1]].map(([a, b
 const NOMES = 'cs_nomes', PERIGO = 'cs_perigo', liga = (k, padrao) => (localStorage.getItem(k) ?? padrao) === '1';
 const hexagono = (h, classe, a) => sv('polygon', { points: HEX, transform: em(h), class: classe, ...a });
 
-let P, C, E, camada = {}, base = '', vista = null, aoTocar = {}, mexeu = false;
+let P, C, E, camada = {}, base = '', comprados = null, vista = null, aoTocar = {}, mexeu = false;
 const nos = new Map();
 
-export function prepara(partida, catalogo, acoes) { P = partida; C = catalogo; aoTocar = acoes; base = ''; nos.clear(); camada.pecas?.replaceChildren(); mexeu = false; }
+export function prepara(partida, catalogo, acoes) { P = partida; C = catalogo; aoTocar = acoes; base = ''; comprados = null; nos.clear(); camada.pecas?.replaceChildren(); mexeu = false; }
 
+const naFortaleza = lado => `${em(P.gate(lado))} rotate(${P.cen.gates[lado].d * -90}) scale(${R / 160}) translate(-328 -700)`; // das coordenadas da imagem para as do mapa
 function fundo() {
-  const J = P.cen, l = [], forte = (n, lado) => { const g = J.gates[lado], f = C.apoio.find(a => a.tipo === 'fortaleza' && a.conjunto === n); return img(f.img[0], 'm', { width: 1273, height: 1400, transform: `${em(P.gate(lado))} rotate(${g.d * -90}) scale(${R / 160}) translate(-328 -700)` }); };
+  const J = P.cen, l = [], forte = (n, lado) => { const f = C.apoio.find(a => a.tipo === 'fortaleza' && a.conjunto === n); return img(f.img[0], 'm', { width: 1273, height: 1400, transform: naFortaleza(lado) }); };
   l.push(forte(J.ia, 'ia'), forte(J.jogador, 'eu'));
   // As imagens têm fundo opaco: cada uma aparece só dentro dos seus hexes.
   const corta = (id, hs, e) => sv('g', {}, sv('clipPath', { id }, hs.map(h => sv('polygon', { points: HEX, transform: em(h) + ' scale(1.01)' }))), sv('g', { 'clip-path': `url(#${id})` }, e));
@@ -73,11 +75,12 @@ export function efeito(e) {
 export const limpaFx = () => camada.fx.replaceChildren();
 
 // ---- desenho e câmera
-const CAMADAS = ['fundo', 'perigo', 'raio', 'pecas', 'nomes', 'alvos', 'luz', 'fx'];
+const CAMADAS = ['fundo', 'forte', 'perigo', 'raio', 'pecas', 'nomes', 'alvos', 'luz', 'fx'];
 export function mostra(retrato) {
   E = retrato; const s = $('#mapa');
   if (!camada.fundo) { s.append(sv('defs', {}, [64, 36].map(r => sv('clipPath', { id: 'r' + r }, sv('circle', { r }))), ['anda', 'tiro', 'golpe'].map(c => sv('marker', { id: 'p_' + c, viewBox: '0 0 10 10', refX: 5, refY: 5, markerWidth: 3.4, markerHeight: 3.4, orient: 'auto-start-reverse' }, sv('path', { d: 'M0 0 10 5 0 10Z', class: 'ponta ' + c }))))); for (const n of CAMADAS) s.append(camada[n] = sv('g', { id: 'c_' + n })); }
   const b = P.config.semente + ':' + P.camadas.length; if (b !== base) { base = b; camada.fundo.replaceChildren(...fundo()); camada.nomes.replaceChildren(...[...P.hexes.keys()].map(h => sv('text', { transform: em(h) + ' translate(0 -70)' }, nomeHex(h)))); }
+  const a = b + [...P.avancos]; if (a !== comprados) { comprados = a; camada.forte.replaceChildren(...['ia', 'eu'].map(d => sv('g', { transform: naFortaleza(d) }, marcas(d)))); }
   fichas(); botoes();
 }
 function botoes() { const n = liga(NOMES, '1'), p = liga(PERIGO, '0'); camada.nomes.toggleAttribute('hidden', !n); $('[data-c=nomes]').setAttribute('aria-pressed', String(n)); $('[data-c=perigo]').setAttribute('aria-pressed', String(p)); perigo(); }
@@ -102,19 +105,20 @@ function ponto(e) { const q = $('#mapa').createSVGPoint(); q.x = e.clientX; q.y 
 function zoom(f, p) { mexeu = true; destino = null; cancelAnimationFrame(quadro); const w = Math.min(9000, Math.max(450, vista.w * f)), k = w / vista.w; p ||= { x: vista.x + vista.w / 2, y: vista.y + vista.h / 2 }; vista = { x: p.x - (p.x - vista.x) * k, y: p.y - (p.y - vista.y) * k, w, h: vista.h * k }; ve(); }
 const hexDe = e => { const p = ponto(e), l = [...P.hexes.keys()].map(h => { const [x, y] = xy(h); return [Math.hypot(x - p.x, y - p.y), h]; }).sort((a, b) => a[0] - b[0])[0]; return l[0] < R ? l[1] : null; };
 
+const marcaDe = e => e.target.closest?.('[data-t]')?.dataset.t;
 { // gestos
   const m = $('#mapa'), dedos = new Map(); let andou = 0, longe = 0, tipo = 'mouse', sobre = null;
   const larga = () => { if (sobre !== null) { sobre = null; aoTocar.sobre?.(null); } };
   m.onpointerdown = e => { tipo = e.pointerType; if (!dedos.size) andou = 0; dedos.set(e.pointerId, [e.clientX, e.clientY]); longe = 0; };
   m.onpointermove = e => {
-    const a = dedos.get(e.pointerId); if (!a) { if (e.pointerType === 'mouse' && P) { const h = hexDe(e); if (h !== sobre) { sobre = h; aoTocar.sobre?.(h, e); } } return; }
+    const a = dedos.get(e.pointerId); if (!a) { if (e.pointerType === 'mouse' && P) { const h = hexDe(e), t = h ? null : marcaDe(e), a = h || t || null; if (a !== sobre) { sobre = a; aoTocar.sobre?.(h, e, t); } } return; }
     const dx = e.clientX - a[0], dy = e.clientY - a[1]; andou += Math.abs(dx) + Math.abs(dy); if (andou > 9) { larga(); if (!m.hasPointerCapture(e.pointerId)) m.setPointerCapture(e.pointerId); }
     dedos.set(e.pointerId, [e.clientX, e.clientY]); cancelAnimationFrame(quadro); destino = null; mexeu = true; const k = escala() / dedos.size; vista.x -= dx * k; vista.y -= dy * k; ve();
     if (dedos.size === 2) { const [p, q] = [...dedos.values()], d = Math.hypot(p[0] - q[0], p[1] - q[1]); if (longe) zoom(longe / d, ponto({ clientX: (p[0] + q[0]) / 2, clientY: (p[1] + q[1]) / 2 })); longe = d; }
   };
   m.onpointerup = m.onpointercancel = e => { dedos.delete(e.pointerId); longe = 0; }; m.onpointerleave = larga;
   m.onwheel = e => { e.preventDefault(); zoom(e.deltaY > 0 ? 1.15 : 1 / 1.15, ponto(e)); };
-  m.onclick = e => { if (andou > 9) return; aoTocar.toca?.(hexDe(e), tipo !== 'mouse'); };
+  m.onclick = e => { if (andou > 9) return; const h = hexDe(e); aoTocar.toca?.(h, tipo !== 'mouse', h ? null : marcaDe(e)); };
   m.oncontextmenu = e => { e.preventDefault(); const h = hexDe(e); if (h && tipo === 'mouse') aoTocar.ficha?.(h); };
   m.onkeydown = e => { const h = e.target.dataset?.h; if (h && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); e.stopPropagation(); aoTocar.toca?.(h, false); } };
   $('#cam').onclick = e => { const c = e.target.closest('button')?.dataset.c, troca = (k, v) => { localStorage.setItem(k, v ? '0' : '1'); botoes(); }; if (c === 'mais') zoom(1 / 1.3); else if (c === 'menos') zoom(1.3); else if (c === 'centro') enquadra(); else if (c === 'nomes') troca(NOMES, liga(NOMES, '1')); else if (c === 'perigo') troca(PERIGO, liga(PERIGO, '0')); };
