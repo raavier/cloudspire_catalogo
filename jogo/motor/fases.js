@@ -161,17 +161,19 @@ export class Fases extends Movimento {
 
   // ---- Prep
   promovido(id) { const n = this.peca(id).lados[0].nome; return { Aegis: ['Assembly', 1], Architect: ['Assembly', 2], Battleborn: ['Honor Pit', 1], Dispatch: ['Honor Pit', 2], Forsaken: ['Honor Pit', 3], 'Source Siege': ['Smelter', 2] }[n]; }
+  /** `n` pode entrar embaixo de `base`, o último do grupo que `ult` lidera? */
+  podeEmbaixo(n, base, ult = base) {
+    if (this.heroi(ult) || ['Stubborn', 'Lone Wolf'].some(t => this.tem(n, t) || this.tem(ult, t))) return false;
+    if (this.tem(n, 'Transport')) return false;
+    if (this.tem(ult, 'Transport')) return !ult.grupo?.length;
+    return this.temReliquia('Beginner') || this.movimento(n) >= this.movimento(base);
+  }
   *preparo(w) {
     const x = this.cen.waves[w]; let cp = x.cp, heroi = this.casa, extra = x.extra, fechado = false; const fila = this.fila.eu, mercs = () => this.meus.filter(id => /minion/.test(this.peca(id).tipo)); this.cp = cp;
     const faccao = this.dados.pecas.filter(p => p.conjunto === this.cen.jogador && p.tipo === 'minion'), ladoDe = p => { const av = this.promovido(p.id); return av && this.avancou(...av) ? 1 : 0; }, custoMerc = id => this.peca(id).tipo === 'landmark minion' ? 2 : 0;
     for (;;) {
       this.cp = cp; const ult = fila.at(-1), ops = [], base = ult && (ult.grupo.at(-1) || ult);
-      const cabeEmbaixo = n => {
-        if (!ult || this.heroi(ult) || ['Stubborn', 'Lone Wolf'].some(t => this.tem(n, t) || this.tem(ult, t))) return false;
-        if (this.tem(n, 'Transport')) return false;
-        if (this.tem(ult, 'Transport')) return !ult.grupo.length;
-        return this.temReliquia('Beginner') || this.movimento(n) >= this.movimento(base);
-      };
+      const cabeEmbaixo = n => !!ult && this.podeEmbaixo(n, base, ult);
       const presa = ult && this.tem(ult, 'Transport') && !ult.grupo.length;
       // Transport exige um minion embaixo: a unidade só é oferecida se couber mais alguém. As partidas de antes da revisão 2 seguem sem isto, para as escolhas salvas não mudarem de número.
       const temPassageiro = (n, custo) => {

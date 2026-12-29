@@ -67,6 +67,14 @@ await s.mouse.move(5,300);const f=await (await s.$('#c_pecas .ficha-m.ia .aro'))
 // tabuleiros: todo avanço aparece, com a situação e o efeito; o do inimigo avisa que nada vale
 for(const[i,d]of['ia','eu'].entries()){await s.click(`.forca.${d} .tabu-b`);const F=C.faccoes.find(f=>f.nome===C.jogo.ignition[d==='eu'?'jogador':'ia']);assert.equal(await s.$$eval('#dlg .niv',l=>l.length),F.estruturas.flatMap(e=>e.avancos).length);assert.equal(await s.$$eval('#dlg .niv p',l=>l.filter(p=>!p.textContent).length),0);if(!i)assert.match(await s.textContent('#dlg'),/não têm nenhum avanço/);await limpo(s,'#dlg');await foto(s,'j_tabuleiro_'+d);await s.click('#dlg button.pri')}
 assert.equal(await s.$$eval('.obra-m',l=>l.length),12);
+// unidades: os dois lados, a evolução, e o caminho do avanço até a ficha
+await s.click('.forca.eu .tabu-b');await s.click('.troca:has-text("Aegis")');assert.match(await s.textContent('#dlg .uni'),/Aegis.*Lado normal.*Lado ★.*Source Shields.*Assault.*só no ★/s);assert.equal(await s.$$eval('#dlg .num.desce',l=>l.map(e=>e.textContent).join()),'1passos');await foto(s,'j_aegis');await s.click('.volta');assert(await s.$('#dlg .obras'));await s.click('#dlg button.pri');
+for(const[d,sim,nao]of[['eu','Kram the Mighty','Awsh'],['ia','Elfinkaze','Keem']]){await s.click(`.forca.${d} .atalhos .tabu-b:last-child`);const l=await s.$$eval('#dlg .uni h3',l=>l.map(e=>e.textContent));assert(l.includes(sim)&&!l.includes(nao),l.join());if(d==='eu')assert.match(await s.textContent('#dlg'),/3 Range → 4 Range/);await limpo(s,'#dlg');await foto(s,'j_unidades_'+d);await s.click('#dlg button.pri')}
+// recompensa, revide, peças e grupo
+const txt=(id,l=0)=>s.evaluate(async([id,l])=>(await import(new URL('tela/cartao.js',location.href).href)).daPeca(id,l,true).textContent,[id,l]);
+assert.match(await txt(279),/Se você derrotar: ganha 1 torre de graça.*Não anda nem ataca/s);assert.match(await txt(323),/ganha 2 Source/);assert.match(await txt(178),/Leva até 2 peças/);
+{const a=await txt(175);assert.match(a,/Não leva peças.*embaixo dele pode ir: .*outro Aegis.*Dispatch.*Battleborn/s);assert(!/Forsaken|Source Siege/.test(a),a);assert.match(await txt(173),/ninguém, porque não entra em grupo/);assert.match(await txt(172),/exatamente 1/)}
+await s.evaluate(()=>[...document.querySelectorAll('#mesa details')].find(d=>/Waves/.test(d.textContent)).open=true);assert.equal(await s.$$eval('.cara',l=>l.length),C.jogo.ignition.waves.flatMap(w=>w.ia.flat()).length);await s.hover('.cara');await s.waitForSelector('#flutua:not([hidden]) h3');await s.mouse.move(5,300);
 await s.click('[data-c=perigo]');assert(await s.$$eval('#c_perigo polygon',l=>l.length)>0)};
 // celular: tocar mostra a ficha e só o botão age
 const toque=async()=>{const d=await abre(390,844,'direto',true);await d.click('button.pri');for(let i=0;i<60&&!await d.$('.curtas .chip');i++)await (await d.$('#ops button')).click();
