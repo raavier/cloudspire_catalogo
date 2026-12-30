@@ -172,6 +172,7 @@ export class Rodada extends Fases {
     this.vez = l; this.diz(l === 'eu' ? `Turno ${this.de('eu')}` : `Turno ${this.de('ia')}`, { turno: l, k: 'turno' });
     for (const u of [...this.unidades, ...this.fila.eu, ...this.fila.ia]) Object.assign(u, { moveu: false, atacou: false, revidou: false, jaFoi: false, fez: null, semAtaque: false, atacadaPor: null });
     for (const s of this.spires) s.usou = {};
+    if (this.config.revisao >= 6) for (const u of this.unidades) if (u.dono === l) delete u.usou.builder; // Builder é uma vez por movimento, não por wave
     for (const p of this.portal.filter(p => p.dono === l)) {
       this.portal = this.portal.filter(x => x !== p);
       if (l === 'ia' || (yield* this.confirma(`Pôr ${this.nome(p)} embaixo do seu deployment stack?`, 'Sim, ele volta agora', 'Não'))) { p.h = this.gate(l); this.casas = this.casas.filter(c => c !== p); this.fila[l].push(p); this.diz(`${this.nome(p)} entra no deployment stack.`); }
@@ -293,7 +294,7 @@ export class Rodada extends Fases {
   *menu(quando) {
     for (;;) {
       const ops = this.avulsas(quando); if (!ops.length) return;
-      const o = yield* this.escolhe({ inicio: 'Começo do turno: algo antes de mover?', depois: 'Antes de as spires atirarem: algo mais?', fim: 'Fim do turno: algo mais?' }[quando], [...ops, { texto: 'Seguir', passa: true }]);
+      const o = yield* this.escolhe({ inicio: 'Começo do turno: algo antes de mover?', depois: 'Antes de as spires atirarem: algo mais?', fim: 'Fim do turno: algo mais?' }[quando], [...ops, { texto: 'Seguir', passa: true }], { avisos: quando === 'inicio' ? [...this.limitadas < 2 ? this.semObra() : [], ...this.emRisco()] : [] });
       if (o.passa) return; yield* o.faz(); this.confereWave();
     }
   }

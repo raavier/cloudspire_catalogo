@@ -6,7 +6,7 @@ import { marcas } from './tabuleiro.js';
 export const R = 100, H = R * Math.sqrt(3) / 2;
 const xy = h => { const [c, r] = cr(h); return [c * 1.5 * R, r * H]; }, em = h => `translate(${xy(h).map(n => n.toFixed(1))})`;
 const HEX = [[1, 0], [.5, 1], [-.5, 1], [-1, 0], [-.5, -1], [.5, -1]].map(([a, b]) => `${a * R},${(b * H).toFixed(1)}`).join(' ');
-const NOMES = 'cs_nomes', PERIGO = 'cs_perigo', liga = (k, padrao) => (localStorage.getItem(k) ?? padrao) === '1';
+const NOMES = 'cs_nomes', PERIGO = 'cs_perigo', INFLUI = { eu: 'cs_influi_eu', ia: 'cs_influi_ia' }, liga = (k, padrao) => (localStorage.getItem(k) ?? padrao) === '1';
 const hexagono = (h, classe, a) => sv('polygon', { points: HEX, transform: em(h), class: classe, ...a });
 
 let P, C, E, camada = {}, base = '', comprados = null, vista = null, aoTocar = {}, mexeu = false;
@@ -62,6 +62,16 @@ function fichas() {
 /** Torres de `dono` que alcançam o hex, no retrato mostrado agora. */
 export const torresEm = (h, dono = 'ia') => E.spires.filter(s => s.dono === dono && P.conta(s, 'ataque') && P.dist(s.h, h) <= P.alcanceDe(s));
 function perigo() { camada.perigo.replaceChildren(...(liga(PERIGO, '0') ? [...P.hexes.keys()].flatMap(h => { const n = torresEm(h).reduce((s, t) => s + P.conta(t, 'ataque'), 0); return n && P.hexes.get(h).t >= 0 ? [hexagono(h, 'p' + Math.min(4, n)), sv('text', { transform: em(h) + ' translate(0 66)' }, n + '⚅')] : []; }) : [])); }
+/** Onde cada lado tem influência, e os Source wells livres em que pode construir. Os inimigos do solo ignoram a influência ao construir. */
+function influencia() {
+  const l = [], on = ['eu', 'ia'].filter(d => liga(INFLUI[d], '0')), minha = on.length > 1 ? P.influencia('eu', E.spires) : new Set(), cheio = new Set([...E.spires, ...E.unidades, ...E.marcos].map(x => x.h));
+  for (const d of on) {
+    const inf = P.influencia(d, E.spires); for (const [h, x] of P.hexes) if (x.t >= 0 && inf.has(x.g)) l.push(d === 'ia' && minha.has(x.g) ? hexagono(h, 'influi ia dentro', { transform: em(h) + ' scale(.78)' }) : hexagono(h, 'influi ' + d)); // onde os dois têm, a deles vira um contorno por dentro
+    for (const [h, x] of P.hexes) if (x.well && !cheio.has(h) && (x.g === 'f' + d || !x.g.startsWith('f') && (d === 'ia' || inf.has(x.g)))) l.push(sv('circle', { r: d === 'eu' ? 52 : 40, class: 'cabe-torre ' + d, transform: em(h) }));
+  }
+  camada.influi.replaceChildren(...l); const g = $('#legenda'); g.hidden = !on.length;
+  g.replaceChildren(...on.map(d => { const p = document.createElement('p'); p.className = d; p.textContent = d === 'eu' ? 'Verde: sua influência. Anel: onde você pode construir.' : `Roxo: influência ${P.de('ia')}. Anel: onde podem construir; no solo, nem precisam de influência.`; return p; }));
+}
 export function opcoes(ops) {
   const m = new Map(); ops.forEach((o, i) => { if (o.hex) m.set(o.hex, [...m.get(o.hex) || [], i]); });
   camada.alvos.replaceChildren(...[...m].map(([h, is]) => hexagono(h, 'hex op' + (ops[is[0]].t ? ' mira' : ''), { tabindex: 0, role: 'button', 'data-h': h, 'aria-label': is.map(i => ops[i].texto).join('; ') })));
@@ -83,7 +93,7 @@ export function efeito(e) {
 export const limpaFx = () => camada.fx.replaceChildren();
 
 // ---- desenho e câmera
-const CAMADAS = ['fundo', 'forte', 'perigo', 'raio', 'pecas', 'nomes', 'alvos', 'luz', 'fx'];
+const CAMADAS = ['fundo', 'forte', 'influi', 'perigo', 'raio', 'pecas', 'nomes', 'alvos', 'luz', 'fx'];
 export function mostra(retrato) {
   E = retrato; const s = $('#mapa');
   if (!camada.fundo) { s.append(sv('defs', {}, [64, 36].map(r => sv('clipPath', { id: 'r' + r }, sv('circle', { r }))), ['anda', 'tiro', 'golpe'].map(c => sv('marker', { id: 'p_' + c, viewBox: '0 0 10 10', refX: 5, refY: 5, markerWidth: 3.4, markerHeight: 3.4, orient: 'auto-start-reverse' }, sv('path', { d: 'M0 0 10 5 0 10Z', class: 'ponta ' + c }))))); for (const n of CAMADAS) s.append(camada[n] = sv('g', { id: 'c_' + n })); }
@@ -91,7 +101,7 @@ export function mostra(retrato) {
   const a = b + [...P.avancos] + '|' + [...P.avancosIA]; if (a !== comprados) { comprados = a; camada.forte.replaceChildren(...['ia', 'eu'].map(d => sv('g', { transform: naFortaleza(d) }, marcas(d)))); }
   fichas(); botoes();
 }
-function botoes() { const n = liga(NOMES, '1'), p = liga(PERIGO, '0'); camada.nomes.toggleAttribute('hidden', !n); $('[data-c=nomes]').setAttribute('aria-pressed', String(n)); $('[data-c=perigo]').setAttribute('aria-pressed', String(p)); perigo(); }
+function botoes() { const n = liga(NOMES, '1'), p = liga(PERIGO, '0'); camada.nomes.toggleAttribute('hidden', !n); $('[data-c=nomes]').setAttribute('aria-pressed', String(n)); $('[data-c=perigo]').setAttribute('aria-pressed', String(p)); for (const d of ['eu', 'ia']) $(`[data-c=influi-${d}]`).setAttribute('aria-pressed', String(liga(INFLUI[d], '0'))); perigo(); influencia(); }
 const caixa = (hs, m) => { const t = hs.map(xy), x = t.map(p => p[0]), y = t.map(p => p[1]); return { x: Math.min(...x) - m, y: Math.min(...y) - m, w: Math.max(...x) - Math.min(...x) + 2 * m, h: Math.max(...y) - Math.min(...y) + 2 * m }; };
 const pequena = () => $('#mapa').getBoundingClientRect().width < 700;
 export function enquadra() { mexeu = false; const c = caixa([...P.hexes.keys()], 130); c.y -= 60; c.h += 120; vai(c, true); }
@@ -129,5 +139,5 @@ const marcaDe = e => e.target.closest?.('[data-t]')?.dataset.t;
   m.onclick = e => { if (andou > 9) return; const h = hexDe(e); aoTocar.toca?.(h, tipo !== 'mouse', h ? null : marcaDe(e)); };
   m.oncontextmenu = e => { e.preventDefault(); const h = hexDe(e); if (h && tipo === 'mouse') aoTocar.ficha?.(h); };
   m.onkeydown = e => { const h = e.target.dataset?.h; if (h && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); e.stopPropagation(); aoTocar.toca?.(h, false); } };
-  $('#cam').onclick = e => { const c = e.target.closest('button')?.dataset.c, troca = (k, v) => { localStorage.setItem(k, v ? '0' : '1'); botoes(); }; if (c === 'mais') zoom(1 / 1.3); else if (c === 'menos') zoom(1.3); else if (c === 'centro') enquadra(); else if (c === 'nomes') troca(NOMES, liga(NOMES, '1')); else if (c === 'perigo') troca(PERIGO, liga(PERIGO, '0')); };
+  $('#cam').onclick = e => { const c = e.target.closest('button')?.dataset.c, troca = (k, v) => { localStorage.setItem(k, v ? '0' : '1'); botoes(); }; if (c === 'mais') zoom(1 / 1.3); else if (c === 'menos') zoom(1.3); else if (c === 'centro') enquadra(); else if (c === 'nomes') troca(NOMES, liga(NOMES, '1')); else if (c === 'perigo') troca(PERIGO, liga(PERIGO, '0')); else if (c?.startsWith('influi-')) { const k = INFLUI[c.slice(7)]; troca(k, liga(k, '0')); } };
 }

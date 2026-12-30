@@ -72,21 +72,33 @@ export class Tabuleiro extends Nucleo {
   chefe(u) { return u.dono === 'ia' && this.nomeBase(u) === this.cen.heroi_ia.nome; }
   nomeBase(x) { return this.peca(x.peca).lados[0].nome; }
 
-  /** Grupos de hexes (ilhas e earthscapes que estendem o mapa) em que `eu` tem influência. */
-  influencia() {
-    const com = new Set(this.spires.filter(s => s.dono === 'eu').map(s => this.hexes.get(s.h).g).filter(g => !g.startsWith('f'))), tudo = new Set(com);
-    for (const v of vizinhos(this.gate('eu'))) { const x = this.hexes.get(v); if (x && !x.g.startsWith('f')) tudo.add(x.g); }
+  /** Grupos de hexes (ilhas e earthscapes que estendem o mapa) em que um lado tem influência. `spires`: as de um retrato da mesa. */
+  influencia(dono = 'eu', spires = this.spires) {
+    const com = new Set(spires.filter(s => s.dono === dono).map(s => this.hexes.get(s.h).g).filter(g => !g.startsWith('f'))), tudo = new Set(com);
+    for (const v of vizinhos(this.gate(dono))) { const x = this.hexes.get(v); if (x && !x.g.startsWith('f')) tudo.add(x.g); }
     for (const [h, x] of this.hexes) if (com.has(x.g)) for (const v of vizinhos(h)) { const y = this.hexes.get(v); if (y && !y.g.startsWith('f')) tudo.add(y.g); }
     return tudo;
   }
   influente(h, inf = this.influencia()) { const x = this.hexes.get(h); return x.g === 'feu' ? !!x.well : inf.has(x.g); }
   /** Source wells livres; os da fortaleza só servem ao dono dela. */
   wells(dono) { return [...this.hexes].filter(([h, x]) => x.well && this.livre(h) && (!x.g.startsWith('f') || x.g === 'f' + dono)).map(([h]) => h); }
-  /** Quantas cópias de uma ficha de facção ainda estão no barracks. */
-  noBarracks(id) {
+  /** O que dizer a quem escolhe onde construir: o risco do posto, o limite de torres e os wells livres que ficaram de fora. */
+  avisosDeObra(hexes) {
+    const l = [], n = this.spires.filter(s => s.dono === 'eu').length, posto = hexes.filter(h => this.posto.includes(h)), inf = this.influencia(), longe = this.wells('eu').filter(h => !this.influente(h, inf));
+    if (posto.length) l.push({ t: `${posto.map(nomeHex).join(', ')} ${posto.length > 1 ? 'são hexes' : 'é hex'} do posto: se uma torre sua cair ali, o cenário está perdido, mesmo com objetivo já cumprido.`, tom: 'ruim' });
+    if (n === 5) l.push({ t: 'Esta será a sua 6ª torre, a última que cabe.', tom: 'ruim' });
+    if (longe.length) l.push({ t: `Fora da sua influência: ${longe.map(nomeHex).join(', ')}. O botão da bandeira verde, no mapa, mostra até onde ela vai.` });
+    return l;
+  }
+  /** Por que a opção de construir não aparece, se for por um limite. */
+  semObra() { return this.spires.filter(s => s.dono === 'eu').length >= 6 ? [{ t: 'Você já tem 6 torres, o máximo: não dá para construir outra enquanto nenhuma cair.' }] : []; }
+  /** Torres suas no posto que podem custar o cenário. */
+  emRisco() { return this.spires.filter(s => s.dono === 'eu' && this.posto.includes(s.h) && s.melhorias.length <= 2).map(s => ({ t: `${this.onde(s)} é do posto e cai com ${s.melhorias.length === 1 ? 'mais 1 golpe' : s.melhorias.length + ' golpes'}. Se cair, você perde o cenário.`, tom: 'ruim' })); }
+  /** Quantas cópias de uma ficha de facção ainda estão no barracks. `E`: num retrato da mesa. */
+  noBarracks(id, E) {
     let n = this.peca(id).qtd - (this.removidos.get(id) || 0);
     const tira = x => { if (x.peca === id) n--; for (const g of x.grupo || []) if (g.peca === id) n--; };
-    [...this.unidades, ...this.spires, ...this.fila.eu, ...this.fila.ia, ...this.area.l].forEach(tira); for (const p of [...this.capturados.eu, ...this.capturados.ia]) if (p === id) n--;
+    (E ? [...E.unidades, ...E.spires, ...E.fila.eu, ...E.fila.ia, ...E.area] : [...this.unidades, ...this.spires, ...this.fila.eu, ...this.fila.ia, ...this.area.l]).forEach(tira); for (const p of [...this.capturados.eu, ...this.capturados.ia]) if (p === id) n--;
     return n;
   }
   get teto() { return this.meuAvanco('Brawnen', 'Source Drill', 3) ? 30 : 20; }

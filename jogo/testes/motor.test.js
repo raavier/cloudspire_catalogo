@@ -141,6 +141,9 @@ test('Toxic Secretion fere quem entra ao lado; Unstable Rift derrota os vizinhos
   const m = { peca: id(p, 'Naroran Altar'), lado: 0, h: '2,9', melhorias: [], dono: 'neutro' }; p.marcos.push(m); const h = poe(p, 'Harrier', 'ia', '2,11'); b.h = '3,10'; roda(p.revela(m)); assert(h.fora && b.fora); assert.equal(p.source, 4); assert.equal(p.marcos.length, 0);
 });
 test('Relentless rola enquanto der 1', () => { const p = mesa(), a = poe(p, 'Aegis', 'eu', '3,12'); poe(p, 'Grail Wolves', 'neutro', '4,13', { vida: 5 }); dado(p, '1', '1', '0'); roda(p.ataca(a, p.alvos(a)[0])); assert.equal(a.vida, 1); });
+test('architect★ usa o Builder de novo no turno seguinte; nas partidas antigas, só na outra wave', () => {
+  for (const [revisao, vezes] of [[5, 1], [6, 2]]) { const p = mesa(); p.config.revisao = revisao; p.fila = { eu: [], ia: [] }; const a = poe(p, 'Architect', 'eu', '3,12', { lado: 1 }); poe(p, 'Joust', 'ia', '3,2'); let n = 0; for (let t = 0; t < 2; t++) roda(p.turno('eu'), q => { if (!/^Builder/.test(q.texto)) return Math.max(0, q.opcoes.findIndex(o => o.passa || /Ficar|Seguir/.test(o.texto))); n++; return 0; }); assert.equal(n, vezes, 'revisão ' + revisao); assert.equal(!!a.fora, vezes === 2); }
+});
 test('Builder constrói na wells ao lado e a unidade volta', () => {
   const p = mesa(), a = poe(p, 'Architect', 'eu', '3,12', { lado: 1 }); roda(p.builder(a, 'depois'), q => /Builder/.test(q.texto) ? 'Construir' : 0); assert.equal(p.spires[0].h, '4,13'); assert.equal(a.lado, 0); roda(p.builder(a, 'depois')); assert.equal(p.spires[0].melhorias.length, 2, 'uma vez por turno');
   a.usou = {}; roda(p.builder(a, 'antes'), q => /Builder/.test(q.texto) ? 'Promover' : 0); assert.equal(p.spires[0].lado, 1); assert(a.fora);

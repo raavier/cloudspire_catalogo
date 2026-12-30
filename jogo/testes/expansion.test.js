@@ -97,3 +97,15 @@ test('gate derrubado na última wave: os objetivos "no fim da wave" contam; ante
   const sem = p => { p.spires = p.spires.filter(s => s.dono !== 'ia'); }; assert.equal(cai('ignition', 3, sem), 1); assert.equal(cai('ignition', 4, sem), 3); assert.equal(cai('ignition', 4, () => {}), 1);
   const posto = p => { sem(p); const q = p.pecaFaccao('Dispatch Platform').id; for (const h of p.posto) p.spires.push({ spire: true, id: ++p.contador, peca: q, lado: 0, dono: 'eu', h, melhorias: ['ataque'], usou: {} }); }; assert.equal(cai('expansion', 4, posto), 0); assert.equal(cai('expansion', 5, posto), 1);
 });
+test('construir: avisa do risco do posto, da sexta torre e dos wells fora da influência', () => {
+  const p = mesa(); p.spires = []; p.source = 20; p.vez = 'eu'; const g = h => p.hexes.get(h).g, disp = acha(p, 'Dispatch Platform').id, perg = []; const ergue = h => p.spires.push({ id: 900 + p.spires.length, spire: true, peca: disp, lado: 0, dono: 'eu', h, melhorias: ['ataque', 'alcance'], usou: {} });
+  const obra = () => { perg.length = 0; roda(p.constroi(), q => { perg.push(q); return /^Em qual hex/.test(q.texto) ? 'Desistir' : 0; }); return perg.find(q => /^Em qual hex/.test(q.texto)).avisos.map(a => a.t).join(' | '); };
+  const longe = p.wells('eu').filter(h => !p.influente(h)); assert(longe.length > 0); assert.match(obra(), /Fora da sua influência/); assert.doesNotMatch(obra(), /cenário está perdido/);
+  const [a, b] = p.posto; assert(p.wells('eu').includes(b)); ergue(a); assert.match(obra(), /do posto: se uma torre sua cair ali, o cenário está perdido/); assert(p.influencia().has(g(b)) || g(a) !== g(b));
+  assert.equal(p.emRisco().length, 1); p.spires[0].melhorias.push('fortificação'); assert.equal(p.emRisco().length, 0, 'com três golpes pela frente, não insiste');
+  assert.equal(p.semObra().length, 0); for (const h of p.wells('eu').filter(h => !p.posto.includes(h)).slice(0, 4)) ergue(h); if (p.minhasSpires().length === 5 && p.tiposDeSpire().some(t => p.ondeCabe(t).length)) assert.match(obra(), /6ª torre/); while (p.minhasSpires().length < 6) ergue(p.wells('eu')[0]); assert.match(p.semObra()[0].t, /6 torres, o máximo/); assert.equal(p.tiposDeSpire().length, 0);
+});
+test('influência dos inimigos: a do gate deles e a das torres deles, e de um retrato da mesa', () => {
+  const p = mesa(); p.spires = []; const so = p.influencia('ia'); assert(so.size >= 1); const w = p.wells('ia').find(h => !p.hexes.get(h).g.startsWith('f') && !so.has(p.hexes.get(h).g)); const t = { id: 950, spire: true, peca: acha(p, 'Reetall').id, lado: 0, dono: 'ia', h: w, melhorias: ['ataque'], usou: {} };
+  assert(p.influencia('ia', [t]).has(p.hexes.get(w).g)); assert.equal(p.influencia('ia').size, so.size, 'o retrato não muda a mesa'); assert(!p.influencia('eu', [t]).has(p.hexes.get(w).g) || p.influencia('eu').has(p.hexes.get(w).g));
+});

@@ -79,7 +79,7 @@ const lista = (p, ia) => {
 /** A ficha com os dois lados, lado a lado. */
 export function lados(p, d) {
   const f = p.lados[0], fora = P.noBarracks(p.id), q = p.qtd - fora, custo = f.custo?.cp ? `${f.custo.cp} CP` : f.custo?.source ? `${f.custo.source} Source` : null, w = d === 'ia' ? P.cen.waves.flatMap((w, i) => [...w.ia.flat(), w.invoca || ''].some(n => n.replace('*', '') === f.nome) ? [i + 1] : []) : [];
-  return el('div', { class: 'uni cf ' + d }, el('header', {}, el('div', {}, el('h3', {}, f.nome), el('small', {}, [p.tipo === 'hero' ? 'herói' : p.tipo === 'spire' ? 'torre' : 'minion', d === 'eu' && (p.tipo === 'minion' || !P.cen.heroi && f.nome !== P.cen.heroi_inicial) && custo, w.length && `wave${w.length > 1 ? 's' : ''} ${w.join(', ')}`, q > 0 && `${q} em jogo ou na pilha`].filter(Boolean).join(' · ')))),
+  return el('div', { class: 'uni cf ' + d }, el('header', {}, el('div', {}, el('h3', {}, f.nome), el('small', {}, [p.tipo === 'hero' ? 'herói' : p.tipo === 'spire' ? 'torre' : 'minion', d === 'eu' && (p.tipo === 'minion' || !P.cen.heroi && f.nome !== P.cen.heroi_inicial) && custo, w.length && `wave${w.length > 1 ? 's' : ''} ${w.join(', ')}`, p.tipo !== 'hero' && p.conjunto === dono(d) ? `${Math.max(0, fora)} de ${conta(p).total} no barracks` : q > 0 && `${q} em jogo ou na pilha`].filter(Boolean).join(' · ')))),
     el('div', { class: 'faces' }, p.lados.map((_, i) => face(p, i))), viva(p) && el('p', { class: 'evolui' }, icone('estrela'), el('span', {}, evolui(p, d))), regras(p, d), lista(p, d === 'ia'));
 }
 /** Dentro do tabuleiro: quem o avanço promove ou libera, com a ficha de antes e a de depois. */
@@ -90,6 +90,16 @@ export function efeito(d, e, a, clica) {
 }
 
 // ---- listas
+/** Quantas fichas há de cada tipo e quantas ainda estão no barracks. Heróis são únicos, e mercenários não voltam: ficam fora da conta. */
+export const conta = (p, E) => ({ livres: Math.max(0, P.noBarracks(p.id, E)), total: p.qtd - (P.removidos.get(p.id) || 0) });
+const nomesDe = p => [...new Set(p.lados.map(f => f.nome))].join(' ou ');
+function estoque(d, pecas) {
+  const bloco = (t, l) => l.length > 0 && el('div', { class: 'estoque' }, el('h4', {}, t), el('ul', {}, l.map(p => {
+    const { livres, total } = conta(p); return el('li', { class: livres ? null : 'acabou' }, rosto(p.lados[0].img), el('span', {}, nomesDe(p), el('span', { class: 'pinos', 'aria-hidden': 'true' }, Array.from({ length: total }, (_, i) => el('i', { class: i < livres ? 'cheio' : null })))), el('b', { 'aria-label': `${livres} de ${total} no barracks` }, `${livres}/${total}`));
+  })));
+  return el('div', {}, el('h3', { class: 'sub-t' }, 'No barracks agora'), el('p', {}, d === 'eu' ? `O que ainda dá para mandar ou construir. Quando chega a zero, só volta a dar quando uma sua cair ou voltar. Os dois nomes de uma torre são os lados da mesma ficha. E são no máximo 6 torres suas ao mesmo tempo: você tem ${P.minhasSpires().length}.` : 'O que eles ainda têm para pôr em jogo.'),
+    el('div', { class: 'estoques' }, bloco('Torres', pecas.filter(p => p.tipo === 'spire')), bloco('Minions', pecas.filter(p => p.tipo === 'minion'))));
+}
 /** Quem pode aparecer neste cenário: [podem, não podem]. */
 function elenco(d) {
   const J = P.cen, todas = P.dados.pecas.filter(p => p.conjunto === dono(d) && viva(p)).map(p => P.peca(p.id)), n = new Set(d === 'eu' ? J.heroi ? [J.heroi.nome] : todas.filter(p => p.tipo === 'hero' && !J.fora.includes(p.lados[0].nome)).map(p => p.lados[0].nome) : [J.heroi_ia.nome || '', J.bomba_gasta || '', ...J.waves.flatMap(w => [...w.ia.flat(), w.invoca || '']), ...J.evento.map(e => /^(reforco|posta)$/.test(e.op) ? e.unidade : '')].map(x => x.replace('*', '')));
@@ -104,8 +114,13 @@ function daFaccao(d) {
 }
 export function todas(d) {
   const [vem, nao] = elenco(d), torres = daFaccao(d);
-  return el('div', { class: 'tabu ' + d }, el('h3', {}, `Unidades ${deQuem(dono(d))}`), el('p', {}, d === 'eu' ? 'Quem você pode mandar neste cenário, com os dois lados da ficha. Em verde, o que melhora no lado ★; em vermelho, o que piora.' : 'Quem pode aparecer neste cenário, com os dois lados da ficha.'),
+  return el('div', { class: 'tabu ' + d }, el('h3', {}, `Unidades ${deQuem(dono(d))}`), estoque(d, [...torres, ...vem].filter(p => p.conjunto === dono(d))), el('h3', { class: 'sub-t' }, 'Fichas'), el('p', {}, d === 'eu' ? 'Quem você pode mandar neste cenário, com os dois lados da ficha. Em verde, o que melhora no lado ★; em vermelho, o que piora.' : 'Quem pode aparecer neste cenário, com os dois lados da ficha.'),
     el('div', { class: 'obras unis' }, vem.map(p => lados(p, d))), el('h3', { class: 'sub-t' }, 'Torres'), el('p', {}, d === 'eu' ? 'As melhorias de uma torre são também a vida dela: cada golpe tira a de baixo. Os dois lados usam a mesma ficha.' : 'As que podem aparecer neste cenário.'), el('div', { class: 'obras unis' }, torres.map(p => lados(p, d))), nao.length > 0 && el('p', {}, `Não aparecem neste cenário: ${nao.map(p => p.lados[0].nome).join(', ')}.`));
+}
+/** A tira de fichas do painel: quantas de cada tipo ainda estão no barracks de um lado, no retrato mostrado agora. */
+export function tira(d, E) {
+  const l = P.dados.pecas.filter(p => p.conjunto === dono(d) && /^(spire|minion)$/.test(p.tipo)).sort((a, b) => (b.tipo === 'spire') - (a.tipo === 'spire'));
+  return el('button', { class: 'tira', 'aria-label': `Fichas no barracks ${deQuem(dono(d))}: ` + l.map(p => { const { livres, total } = conta(p, E); return `${nomesDe(p)}, ${livres} de ${total}`; }).join('; '), onclick: () => abre(todas(d)) }, el('small', {}, 'Fichas:'), l.map(p => { const { livres, total } = conta(p, E); return el('span', { class: 'fi' + (livres ? '' : ' acabou'), title: `${nomesDe(p)}: ${livres} de ${total} no barracks` }, rosto(p.lados[0].img, { classe: d }), p.tipo === 'spire' && rosto(p.lados[1].img, { classe: d + ' verso' }), el('b', {}, String(livres))); }));
 }
 export const botao = d => el('button', { class: 'tabu-b', onclick: () => abre(todas(d)) }, icone('vida'), el('b', {}, 'Unidades'));
 /** As waves do cenário, com o rosto de quem vem. */

@@ -83,7 +83,7 @@ export class Fases extends Movimento {
     const tipos = this.tiposDeSpire(cond).map(t => ({ ...t, hexes: this.ondeCabe(t).filter(h => !so || so.includes(h)) })).filter(t => t.hexes.length);
     if (!tipos.length) return false;
     const t = yield* this.escolhe('Construir qual spire?', [...tipos.map(t => ({ texto: this.rotuloSpire(t), ...t })), { texto: 'Nenhuma', passa: true }]); if (t.passa) return false;
-    const o = yield* this.escolhe('Em qual hex?', [...t.hexes.map(h => ({ texto: nomeHex(h), hex: h })), { texto: 'Desistir', passa: true }]); if (o.passa) return false;
+    const o = yield* this.escolhe('Em qual hex?', [...t.hexes.map(h => ({ texto: nomeHex(h), hex: h })), { texto: 'Desistir', passa: true }], { avisos: this.avisosDeObra(t.hexes) }); if (o.passa) return false;
     this.source -= t.custo; if (t.merc) this.meus.splice(this.meus.indexOf(t.peca), 1);
     yield* this.poeSpire(t.peca, t.lado, o.hex); return true;
   }
@@ -133,7 +133,7 @@ export class Fases extends Movimento {
       ops.push(...this.obrasDaFaccao());
       if (comeco) ops.push(...this.repriorizar());
       if (!ops.length) return;
-      const o = yield* this.escolhe('Fase Build: o que fazer?', [...ops, { texto: 'Encerrar a fase Build', passa: true }]);
+      const o = yield* this.escolhe('Fase Build: o que fazer?', [...ops, { texto: 'Encerrar a fase Build', passa: true }], { avisos: [...this.semObra(), ...this.emRisco()] });
       if (o.passa) return; if (typeof o.faz === 'function') { yield* o.faz(); continue; } comeco = false;
       if (o.faz === 'constroi') yield* this.constroi(); else if (o.faz === 'perto') yield* this.constroiPerto(perto); else if (o.faz === 'melhora') yield* this.melhora(); else if (o.faz === 'terra') yield* this.colocaTerra(terras);
       else if (o.faz === 'dado') {
