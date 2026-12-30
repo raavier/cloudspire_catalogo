@@ -1,11 +1,11 @@
-// A tela inicial: partidas em andamento, cenários, terminadas, estatísticas e novidades.
+// A tela inicial: a campanha aberta, com os capítulos dela; as outras campanhas, terminadas, estatísticas e novidades.
 /* global S, Conta, imagem */
 import { $, el, poe, le } from './util.js';
 import * as O from '../online.js';
 import * as Relato from '../relato.js';
 import { NOVIDADES } from '../novidades.js';
 import * as L from './livro.js';
-import { carteira } from '../campanha.js';
+import * as G from '../campanha.js';
 
 let C, faz, versao, notaAtual = ''; export const usa = (c, f, v) => { C = c; faz = f; versao = v; };
 const VISTA = () => 'cs_novidades:' + S.login;
@@ -18,36 +18,53 @@ const lista = x => el('ul', {}, x.map(t => el('li', {}, t)));
 export const textoWave = (J, i) => { const w = J.waves[i]; return `${i + 1}: começa ${w.primeiro === 'eu' ? J.jogador : J.ia}; ${w.renda ? `${w.renda} Source e ` : ''}${w.cp} CP${w.extra ? ' e um ' + w.extra.replace('*', '★') + ' de graça' : ''}; ${w.compra ? `${J.ia} compram ${w.compra.length > 1 ? 'um mercenário' : 'um earthscape'}; ` : ''}${J.ia}: ${w.ia.map(g => g.length > 1 ? `[${g.join(', ')}]` : g[0]).join(', ').replaceAll('*', '★').replace('Merc', 'o mercenário comprado')}${w.invoca ? `; os taproots invocam ${w.invoca.replace('*', '★')}` : ''}.`; };
 export function sobre(J) { return el('details', {}, el('summary', {}, 'Objetivos e regras do cenário'), L.botoes(J), el('h3', {}, 'Vencer: ao menos um'), lista(J.objetivos.map(o => o.texto)), el('h3', {}, 'Perder'), lista(J.derrota), el('h3', {}, 'Regras'), lista(J.regras), el('h3', {}, 'Dado de evento'), lista(J.evento.map((e, i) => `${i * 2 + 1}–${i * 2 + 2}: ${e.texto}`)), el('h3', {}, 'Waves'), lista(J.waves.map((_, i) => textoWave(J, i)))); }
 
-// `cs_melhor` é dos apps até a versão 10, que só guardavam o melhor resultado do Ignition.
-const melhor = (l, k) => l.filter(d => d.cenario === k && d.fim?.venceu).reduce((m, d) => Math.max(m, d.fim.renown), k === 'ignition' ? le('cs_melhor:' + S.login)?.renown || 0 : 0);
-/** O renown do melhor resultado em um cenário, que o capítulo seguinte usa. */
-export const renownDe = k => melhor(O.noAparelho(), k);
-/** O que há para gastar antes do cenário, ou null se não há nada. */
-const bolsa = k => { const c = carteira(C.jogo, k, O.noAparelho(), renownDe); return c.tem ? c : null; };
+// ---- campanhas. `cs_melhor` é dos apps até a versão 10, que só guardavam o melhor resultado do Ignition.
+const ABERTA = () => 'cs_campanha:' + S.login, legado = () => le('cs_melhor:' + S.login)?.renown || 0, jogaveis = () => Object.fromEntries(cenarios());
+const todas = () => G.campanhas(jogaveis(), O.noAparelho(), legado()), faccoes = () => [...new Set(cenarios().filter(([, J]) => J.capitulo === 1).map(([, J]) => J.jogador))];
+/** Guarda qual campanha está aberta na tela: um id ou "nova:<facção>". */
+export const escolhe = id => localStorage.setItem(ABERTA(), id);
+function aberta(l) { const id = localStorage.getItem(ABERTA()) || '', nova = faccoes().find(f => id === 'nova:' + f); return l.find(c => c.id === id) || !nova && [...l].sort((a, b) => b.ts - a.ts)[0] || G.nova(jogaveis(), nova || faccoes()[0]); }
+const abreCampanha = id => { escolhe(id); pinta(); scrollTo(0, 0); }, nomeDe = c => `Campanha ${c.n} · ${c.jogador}`;
+/** O que há para gastar antes do capítulo, ou null se não há nada. */
+const bolsa = (g, k) => { const c = G.carteira(C.jogo, k, g.docs, g.renown); return c.tem ? c : null; };
 const gastar = c => { const g = c.itens.filter(v => v.estado === 'guardada').map(v => v.nome); return [c.livre > 0 && `${c.livre} de renown para gastar em vantagens`, g.length > 0 && `${g.length > 1 ? 'vantagens guardadas' : 'vantagem guardada'}: ${g.join(', ')}`].filter(Boolean).join(' · ') + '.'; };
-const heranca = J => J.herda.texto.replace('#', renownDe(J.herda.cenario) || 1);
-function andamento(d, principal) {
-  return el('div', { class: 'partida' }, el('div', {}, el('b', {}, nomeCenario(d.cenario)), el('small', {}, `Wave ${Math.max(1, d.wave)} de ${C.jogo[d.cenario]?.waves.length || '?'} · ${d.respostas.length} escolhas · ${quando(d.ts)}`)),
-    el('button', { class: principal ? 'pri' : null, onclick: () => faz.abre(d) }, 'Continuar'), el('button', { class: 'leve', 'aria-label': 'Abandonar esta partida', title: 'Abandonar', onclick: () => { if (confirm('Abandonar esta partida? Ela sai da lista e não conta nas estatísticas.' + (d.config.vantagens?.usa.length ? ' As vantagens usadas nela voltam para você.' : ''))) { O.salva({ ...d, estado: 'encerrada', ts: Date.now() }); pinta(); } } }, '✕'));
+const heranca = (g, J) => J.herda.texto.replace('#', g.renown(J.herda.cenario) || 1), estrelas = (n, de) => el('span', { class: 'estrelas', role: 'img', 'aria-label': `${n} de ${de} de renown` }, Array.from({ length: de }, (_, i) => el('i', { class: i < n ? 'cheia' : null }, '★')));
+function comeca(g, { k, J }) {
+  const vai = vantagens => faz.nova(k, { campanha: g.id, renown: J.herda ? g.renown(J.herda.cenario) || 1 : undefined, vantagens });
+  L.historia(J, { comeca: volta => { const b = bolsa(g, k); if (b) L.vantagens(J, b, vai, volta); else vai(); }, carteira: bolsa(g, k), nota: J.herda && heranca(g, J) });
 }
-const terminada = d => el('div', { class: 'partida' }, el('div', {}, el('b', {}, nomeCenario(d.cenario)), el('small', { class: d.fim?.venceu ? 'certa' : 'errada' }, `${d.fim?.venceu ? `Vitória, ${d.fim.renown} de renown` : 'Derrota'} na wave ${d.wave} · ${quando(d.ts)}`)), el('button', { onclick: () => faz.abre(d) }, 'Rever'));
-function cartao([k, J], l, principal) {
-  const h = porNome(J.heroi?.nome || J.capa), i = porNome(J.heroi_ia.nome), m = melhor(l, k), jogou = l.some(d => d.cenario === k && d.estado === 'fim'), c = bolsa(k);
-  return el('section', { class: 'cenario' }, el('div', { class: 'duelo' }, imagem(h.lados[0].img, 'm', { class: 'eu', alt: h.lados[0].nome }), el('div', {}, el('p', { class: 'olho' }, `Capítulo ${J.capitulo} · ${J.waves.length} waves`), el('h2', {}, J.nome), el('p', { class: 'peq' }, `${J.jogador} contra ${J.ia}`)), imagem(i.lados[0].img, 'm', { class: 'ia', alt: i.lados[0].nome })),
-    el('p', {}, J.resumo), m > 0 ? el('p', { class: 'certa' }, `Vencido. Seu melhor: ${m} de ${J.objetivos.length} de renown.`) : jogou && el('p', { class: 'peq' }, 'Ainda sem vitória.'), J.herda && el('p', { class: 'peq' }, heranca(J)), c && el('p', { class: 'peq renown' }, gastar(c)),
-    el('button', { class: principal ? 'pri op' : 'op', onclick: () => L.historia(J, { comeca: volta => { const b = bolsa(k); if (b) L.vantagens(J, b, v => faz.nova(k, v), volta); else faz.nova(k); }, carteira: c, nota: J.herda && heranca(J) }) }, 'Começar'), sobre(J));
+const CAPITULOS = 4; // cada facção tem 4 no livro; os que o app ainda não tem aparecem como "em breve"
+function quadro(g, l) {
+  const passo = n => { const c = g.capitulos.find(c => c.J.capitulo === n), v = c?.venceu, a = c && !v && c.aberto; return el('li', { class: v ? 'feito' : a ? 'agora' : null }, el('b', {}, String(n)), el('span', {}, c ? c.J.nome : `Capítulo ${n}`), v ? estrelas(c.renown, c.J.objetivos.length) : el('small', {}, !c ? 'em breve' : c.viva ? 'em andamento' : a ? 'é a vez dele' : 'fechado')); };
+  return el('section', { class: 'campanha', id: 'campanha' }, el('p', { class: 'olho' }, g.vazia ? 'Campanha nova' : l.length > 1 ? `Campanha ${g.n}` : 'Campanha solo'), el('h2', {}, `A guerra da ${g.jogador}`), el('ol', { class: 'trilha' }, Array.from({ length: CAPITULOS }, (_, i) => passo(i + 1))),
+    el('p', { class: 'peq' }, g.vazia ? 'Começa do zero, com renown e vantagens próprios. Ela passa a existir quando você começar o capítulo 1.' : `${g.total} de renown nesta campanha. Cada campanha tem o seu renown e as suas vantagens.`));
+}
+function andamento(d, principal, rotulo) {
+  return el('div', { class: 'partida' }, el('div', {}, el('b', {}, nomeCenario(d.cenario)), el('small', {}, `${rotulo ? rotulo + ' · ' : ''}Wave ${Math.max(1, d.wave)} de ${C.jogo[d.cenario]?.waves.length || '?'} · ${d.respostas.length} escolhas · ${quando(d.ts)}`)),
+    el('button', { class: principal ? 'pri' : null, onclick: () => { escolhe(G.daCampanha(d)); faz.abre(d); } }, 'Continuar'), el('button', { class: 'leve', 'aria-label': 'Abandonar esta partida', title: 'Abandonar', onclick: () => { if (confirm('Abandonar esta partida? Ela sai da lista e não conta nas estatísticas.' + (d.config.vantagens?.usa.length ? ' As vantagens usadas nela voltam para você.' : ''))) { O.salva({ ...d, estado: 'encerrada', ts: Date.now() }); pinta(); } } }, '✕'));
+}
+const terminada = (d, rotulo) => el('div', { class: 'partida' }, el('div', {}, el('b', {}, nomeCenario(d.cenario)), el('small', { class: d.fim?.venceu ? 'certa' : 'errada' }, `${d.fim?.venceu ? `Vitória, ${d.fim.renown} de renown` : 'Derrota'} na wave ${d.wave} · ${rotulo ? rotulo + ' · ' : ''}${quando(d.ts)}`)), el('button', { onclick: () => faz.abre(d) }, 'Rever'));
+function cartao(g, c, principal) {
+  const { k, J } = c, h = porNome(J.heroi?.nome || J.capa), i = porNome(J.heroi_ia.nome), b = c.aberto && !c.venceu && bolsa(g, k), de = J.objetivos.length;
+  return el('section', { class: 'cenario' + (c.aberto ? '' : ' fechado') }, el('div', { class: 'duelo' }, imagem(h.lados[0].img, 'm', { class: 'eu', alt: h.lados[0].nome }), el('div', {}, el('p', { class: 'olho' }, `Capítulo ${J.capitulo} · ${J.waves.length} waves`), el('h2', {}, J.nome), el('p', { class: 'peq' }, `${J.jogador} contra ${J.ia}`)), imagem(i.lados[0].img, 'm', { class: 'ia', alt: i.lados[0].nome })),
+    el('p', {}, J.resumo), c.venceu ? el('p', { class: 'certa' }, `Vencido, com ${c.renown} de ${de} de renown.${c.renown < de ? ' Para tentar mais, comece outra campanha.' : ''}`) : c.derrotas > 0 && el('p', { class: 'peq' }, `Ainda sem vitória; ${c.derrotas === 1 ? 'uma tentativa' : c.derrotas + ' tentativas'}.`), c.aberto && !c.venceu && J.herda && el('p', { class: 'peq' }, heranca(g, J)), b && el('p', { class: 'peq renown' }, gastar(b)),
+    c.venceu ? c.vitoria && el('button', { class: 'op', onclick: () => faz.abre(c.vitoria) }, 'Rever a vitória') : c.viva ? el('button', { class: 'op', onclick: () => faz.abre(c.viva) }, 'Continuar a partida') : c.aberto ? el('button', { class: principal ? 'pri op' : 'op', onclick: () => comeca(g, c) }, c.derrotas ? 'Tentar de novo' : 'Começar') : el('p', { class: 'peq' }, `Abre quando você vencer o capítulo ${J.capitulo - 1} nesta campanha.`), sobre(J));
+}
+function outras(g, l) {
+  const linha = c => el('div', { class: 'camp' }, el('div', {}, el('b', {}, nomeDe(c)), el('small', {}, `${c.capitulos.filter(x => x.venceu).length} de ${CAPITULOS} capítulos vencidos · ${c.total} de renown${c.ts ? ' · ' + quando(c.ts) : ''}`)), el('button', { onclick: () => abreCampanha(c.id) }, 'Abrir')), resto = l.filter(c => c.id !== g.id).reverse();
+  return el('section', { class: 'outras' }, el('h2', {}, resto.length ? 'Outras campanhas' : 'Outra campanha'), resto.map(linha), !g.vazia && faccoes().map(f => el('button', { class: 'op novaC', onclick: () => abreCampanha('nova:' + f) }, `Nova campanha da ${f}`)), !g.vazia && el('p', { class: 'peq' }, 'Recomeça do capítulo 1 sem mexer nas que você já tem.'));
 }
 const SITUACAO = { conta: 'Guardadas na sua conta: dá para continuar em outro aparelho.', enviando: 'Enviando para a sua conta…', aparelho: 'Por enquanto, guardadas só neste aparelho. O envio para a conta é tentado de novo sozinho.' };
 export const situacao = s => SITUACAO[s] || '';
 export const visivel = () => !$('#vInicio').hidden;
 let respostas = 0;
 export function pinta() {
-  if (!visivel()) return; const l = O.noAparelho(), viva = l.filter(d => d.estado === 'jogando' && C.jogo[d.cenario]), fim = l.filter(d => d.estado === 'fim'), cs = cenarios(), novo = localStorage.getItem(VISTA()) !== String(NOVIDADES[0].v), aberto = $('#vInicio .terminadas')?.open;
-  const proximo = cs.find(([k]) => !melhor(l, k)) || cs[0], na = O.naConta();
-  poe($('#vInicio'), el('p', {}, el('a', { href: '../' }, '← Catálogo')), el('h1', {}, 'Cenários solo'), notaAtual && el('p', { class: 'aviso' }, notaAtual),
+  if (!visivel()) return; const l = O.noAparelho().filter(d => C.jogo[d.cenario]), cs = todas(), g = aberta(cs), minha = d => G.daCampanha(d) === g.id, viva = l.filter(d => d.estado === 'jogando').sort((a, b) => minha(b) - minha(a)), fim = l.filter(d => d.estado === 'fim'), novo = localStorage.getItem(VISTA()) !== String(NOVIDADES[0].v), dobra = $('#vInicio .terminadas')?.open, na = O.naConta();
+  const rotulo = d => { const c = cs.length > 1 && cs.find(c => c.id === G.daCampanha(d)); return c ? `Campanha ${c.n}` : ''; }, temMinha = viva.some(minha), ordem = c => c === g.proximo ? 0 : c.venceu ? 2 : 1;
+  poe($('#vInicio'), el('p', {}, el('a', { href: '../' }, '← Catálogo')), el('h1', {}, 'Campanhas solo'), notaAtual && el('p', { class: 'aviso' }, notaAtual),
     el('div', { class: 'atalhos-i' }, na && el('button', { id: 'bEstat', onclick: () => estatisticas() }, 'Estatísticas'), na && el('button', { id: 'bRelata', onclick: () => { respostas = 0; Relato.janela(null, versao); pinta(); } }, 'Relatar ou sugerir', respostas > 0 && el('i', { class: 'bolha' }, String(respostas))), el('button', { id: 'bNovas', onclick: novidades }, 'Novidades', novo && el('i', { class: 'bolha' }, 'novo'))),
-    viva.length > 0 && el('section', {}, el('h2', {}, 'Em andamento'), viva.map((d, i) => andamento(d, !i))), cs.map(x => cartao(x, l, !viva.length && x === proximo)),
-    fim.length > 0 && el('details', { class: 'terminadas', open: aberto }, el('summary', {}, `Terminadas (${fim.length})`), fim.map(terminada)), el('p', { class: 'peq', id: 'situacao' }, situacao(na ? O.agora() : '') || 'A partida fica guardada neste computador.'));
+    quadro(g, cs), viva.length > 0 && el('section', {}, el('h2', {}, 'Em andamento'), viva.map((d, i) => andamento(d, !i && temMinha, rotulo(d)))), [...g.capitulos].sort((a, b) => ordem(a) - ordem(b)).map(c => cartao(g, c, !temMinha && c === g.proximo)), outras(g, cs),
+    fim.length > 0 && el('details', { class: 'terminadas', open: dobra }, el('summary', {}, `Terminadas (${fim.length})`), fim.map(d => terminada(d, rotulo(d)))), el('p', { class: 'peq', id: 'situacao' }, situacao(na ? O.agora() : '') || 'A partida fica guardada neste computador.'));
 }
 export function mostra(nota = '') {
   notaAtual = nota; $('#vJogo').hidden = true; $('#carga').hidden = true; $('#vInicio').hidden = false; pinta(); if (!O.naConta()) return;

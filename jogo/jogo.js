@@ -23,9 +23,9 @@ function guarda() { if (revendo) return; D = { ...D, config: P.config, respostas
 // ---- começo
 const cenario = () => P.cen;
 function inicio(nota) { para(); P = null; D = null; I.mostra(nota); }
-function nova(k, vantagens) {
-  const J = C.jogo[k], config = { cenario: k, semente: crypto.getRandomValues(new Uint32Array(1))[0], revisao: REVISAO, ...(J.herda ? { renown: I.renownDe(J.herda.cenario) || 1 } : {}), ...(vantagens ? { vantagens } : {}) };
-  const [p, linhas] = filma(() => new PartidaFilmada(C, config)); P = p; revendo = false; D = { v: 1, id: O.novoId(), cenario: k, criada: Date.now() }; guarda(); abre(); if (linhas.length) toca(cenas(linhas, linhas[0].E));
+function nova(k, { campanha, renown, vantagens }) {
+  const J = C.jogo[k], config = { cenario: k, semente: crypto.getRandomValues(new Uint32Array(1))[0], revisao: REVISAO, ...(J.herda ? { renown } : {}), ...(vantagens ? { vantagens } : {}) };
+  const [p, linhas] = filma(() => new PartidaFilmada(C, config)); P = p; revendo = false; D = { v: 1, id: O.novoId(), cenario: k, campanha: campanha || O.novoId(), criada: Date.now() }; I.escolhe(D.campanha); guarda(); abre(); if (linhas.length) toca(cenas(linhas, linhas[0].E));
 }
 function continua(d) {
   try { P = new PartidaFilmada(C, d.config, d.respostas); }

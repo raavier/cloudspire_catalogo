@@ -1,12 +1,33 @@
-// A carteira de renown da campanha: o que se ganhou, o que já se gastou em vantagens e o que ainda está guardado.
-// Nada disso é gravado à parte: sai das próprias partidas, que já ficam na conta.
+// A campanha: uma facção, os capítulos dela em ordem, o renown ganho e as vantagens compradas com ele.
+// Nada disso é gravado à parte: sai das próprias partidas, que já ficam na conta. Cada uma leva em `campanha` o id da sua.
+
+/** As partidas dos apps até a versão 13 não diziam a campanha: todas são da primeira. */
+export const PRIMEIRA = 'c0';
+export const daCampanha = d => d.campanha || PRIMEIRA;
+/** Monta uma campanha. `legado` é o melhor renown do capítulo 1 nos apps até a versão 10, que não guardavam a partida. */
+function monta(jogo, id, jogador, docs, legado = 0) {
+  const caps = Object.entries(jogo).filter(([, J]) => J.jogador === jogador).sort((a, b) => a[1].capitulo - b[1].capitulo), capitulos = [];
+  for (const [k, J] of caps) {
+    const l = docs.filter(d => d.cenario === k), v = l.filter(d => d.estado === 'fim' && d.fim?.venceu).sort((a, b) => b.fim.renown - a.fim.renown)[0], antes = capitulos.at(-1), renown = Math.max(v?.fim.renown || 0, J.capitulo === 1 ? legado : 0);
+    capitulos.push({ k, J, renown, venceu: renown > 0, vitoria: v || null, viva: l.filter(d => d.estado === 'jogando').sort((a, b) => b.ts - a.ts)[0] || null, derrotas: l.filter(d => d.estado === 'fim' && !d.fim?.venceu).length, aberto: J.capitulo === 1 || !!antes?.venceu && antes.J.capitulo === J.capitulo - 1 });
+  }
+  return { id, jogador, docs, capitulos, n: 1, renown: k => capitulos.find(c => c.k === k)?.renown || 0, total: capitulos.reduce((n, c) => n + c.renown, 0), proximo: capitulos.find(c => c.aberto && !c.venceu) || null, criada: Math.min(...docs.map(d => d.criada || d.ts)), ts: Math.max(0, ...docs.map(d => d.ts)) };
+}
+export const nova = (jogo, jogador) => ({ ...monta(jogo, null, jogador, []), vazia: true });
+/** Todas as campanhas de quem joga, da mais antiga para a mais nova, numeradas por facção. A que só tem partidas abandonadas não aparece. */
+export function campanhas(jogo, docs, legado = 0) {
+  const m = new Map(); for (const d of docs) if (jogo[d.cenario]) m.set(daCampanha(d), [...m.get(daCampanha(d)) || [], d]); if (legado && !m.has(PRIMEIRA)) m.set(PRIMEIRA, []);
+  const l = [...m].filter(([id, x]) => x.some(d => d.estado !== 'encerrada') || legado && id === PRIMEIRA).map(([id, x]) => monta(jogo, id, x[0] ? jogo[x[0].cenario].jogador : 'Brawnen', x, id === PRIMEIRA ? legado : 0));
+  l.sort((a, b) => (b.id === PRIMEIRA) - (a.id === PRIMEIRA) || a.criada - b.criada); const n = {}; for (const c of l) c.n = n[c.jogador] = (n[c.jogador] || 0) + 1; return l;
+}
+
 
 // Regra da casa: só a vitória gasta. No livro (p. 30), a vantagem usada numa derrota não volta.
 /** A partida em andamento prende o que foi usado nela; a derrota e o abandono devolvem. */
 const gastou = d => d.estado === 'jogando' || d.estado === 'fim' && !!d.fim?.venceu;
 /** A compra volta junto com o uso. A que ficou guardada numa partida perdida continua guardada, como no livro. */
 const comprou = d => gastou(d) || d.estado === 'fim' && !d.config.vantagens.usa?.includes(d.config.vantagens.compra);
-/** `docs`: as partidas de quem joga. `renownDe(cenario)`: o melhor resultado lá. Só vale o renown dos capítulos anteriores ao cenário `k`. */
+/** A carteira. `docs`: as partidas da campanha. `renownDe(cenario)`: o renown ganho lá. Só vale o renown dos capítulos anteriores ao cenário `k`. */
 export function carteira(jogo, k, docs, renownDe) {
   const J = jogo[k], lista = J.vantagens || [], meus = docs.filter(d => d.config?.vantagens && jogo[d.cenario]?.jogador === J.jogador);
   const ganho = lista.length ? Object.entries(jogo).filter(([, x]) => x.jogador === J.jogador && x.capitulo < J.capitulo).reduce((n, [c]) => n + renownDe(c), 0) : 0;

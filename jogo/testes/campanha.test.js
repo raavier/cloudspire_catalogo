@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Partida, REVISAO, VANTAGENS } from '../motor/partida.js';
-import { carteira, escolha } from '../campanha.js';
+import { carteira, escolha, campanhas, nova as vazia, PRIMEIRA } from '../campanha.js';
 import { DADOS, joga } from './base.js';
 
 const nova = (usa, semente = 1, r) => new Partida(DADOS, { cenario: 'expansion', semente, revisao: REVISAO, renown: 1, ...(usa ? { vantagens: { compra: usa[0] || null, usa } } : {}) }, r);
@@ -25,6 +25,13 @@ test('carteira: vale o renown dos capítulos anteriores, e o que se gastou sai d
 test('escolha: uma compra por partida, e só se usa o que se tem', () => {
   const c = carteira(J, 'b', [doc('v1', [])], () => 3); assert.equal(escolha(c), null); assert.deepEqual(escolha(c, { compra: 'v2', usa: ['v2', 'v1'] }), { compra: 'v2', usa: ['v2', 'v1'] }); assert.deepEqual(escolha(c, { compra: 'v2' }), { compra: 'v2', usa: [] });
   assert.throws(() => escolha(c, { compra: 'v3' })); assert.throws(() => escolha(c, { usa: ['v2'] })); assert.throws(() => escolha(c, { compra: 'v1' }));
+});
+test('campanhas: saem das partidas, cada uma com o seu renown; o capítulo seguinte abre com a vitória', () => {
+  const d = (cenario, campanha, renown, x = {}) => ({ cenario, campanha, estado: 'fim', fim: { venceu: renown > 0, renown }, criada: 1, ts: 5, respostas: [1], config: {}, ...x }), ve = c => c.capitulos.map(x => [x.k, x.renown, x.aberto]);
+  const l = campanhas(J, [d('a', undefined, 1), d('b', undefined, 0), d('a', 'n2', 3, { criada: 9 }), d('a', 'n2', 2), d('z', 'n3', 0), d('a', 'n4', 0, { estado: 'encerrada', fim: null })]);
+  assert.deepEqual(l.map(c => [c.id, c.jogador, c.n, c.total]), [[PRIMEIRA, 'X', 1, 1], ['n2', 'X', 2, 3], ['n3', 'Y', 1, 0]], 'a só com partidas abandonadas não aparece'); assert.deepEqual(ve(l[0]), [['a', 1, true], ['b', 0, true]]); assert.equal(l[0].proximo.k, 'b'); assert.equal(l[0].capitulos[1].derrotas, 1); assert.equal(l[1].renown('a'), 3); assert.equal(l[1].vitoria, undefined); assert.equal(l[1].capitulos[0].vitoria.fim.renown, 3);
+  assert.deepEqual(ve(vazia(J, 'X')), [['a', 0, true], ['b', 0, false]]); const velha = campanhas({ ...J, a: { ...J.a, jogador: 'Brawnen' } }, [], 2); assert.deepEqual([velha.length, velha[0]?.renown('a')], [1, 2]); assert.deepEqual(campanhas(J, []), []);
+  const c = campanhas(J, [d('a', 'p', 3), d('a', 'q', 1), d('b', 'p', 1, { config: { vantagens: { compra: 'v3', usa: ['v3'] } } })]); assert.deepEqual(c.map(g => carteira(J, 'b', g.docs, g.renown).livre), [0, 1], 'o gasto de uma não mexe na outra');
 });
 test('o motor sabe aplicar toda vantagem que dá para comprar', () => {
   for (const x of Object.values(DADOS.jogo)) for (const v of x.vantagens || []) if (v.custo <= 3 * (x.capitulo - 1)) assert(VANTAGENS.includes(v.id), v.nome);
