@@ -102,7 +102,7 @@ export class Combate extends Tabuleiro {
   /** Depois da retaliação, que acontece mesmo com o gate derrotado. */
   confereGates() {
     if (this.gates.eu.vida <= 0) this.acaba(false, `O gate da ${this.cen.jogador} caiu. O cenário está perdido.`);
-    if (this.gates.ia.vida <= 0) { const l = this.fimObjetivos = this.cen.objetivos.filter(o => o.op === 'gate' || this.cumpridos.has(o.op)).map(o => o.texto); this.acaba(l.length > 0, `O gate dos ${this.cen.ia} caiu${l.length ? '. Vitória!' : ', e o cenário acaba sem nenhum objetivo cumprido.'}`); }
+    if (this.gates.ia.vida <= 0) { const l = this.fimObjetivos = this.valendo().map(o => o.texto); this.acaba(l.length > 0, `O gate dos ${this.cen.ia} caiu${l.length ? '. Vitória!' : ', e o cenário acaba sem nenhum objetivo cumprido.'}`); }
   }
 
   // ---- alvos

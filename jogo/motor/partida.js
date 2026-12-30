@@ -27,13 +27,17 @@ export class Partida extends Fases {
     this.baralhoMercado = this.embaralha(D.pecas.filter(p => p.conjunto === 'Mercado: Base').flatMap(p => Array(p.qtd).fill(p.id)));
     this.baralhoTerras = this.embaralha(D.earthscapes.filter(e => e.conjunto === 'Base' && !this.camadas.some(c => c.terra === e.id)).map(e => e.id)); this.oferta = [];
   }
+  /** Os objetivos cumpridos agora. Os "no fim da wave N" só contam se o cenário acabar na última wave (livro solo, p. 10). */
+  valendo(ultima = this.wave >= this.cen.waves.length) {
+    return this.cen.objetivos.filter(o => o.op === 'gate' ? this.gates.ia.vida <= 0 : o.op === 'sem_spires' ? ultima && !this.spires.some(s => s.dono === 'ia' && (!o.nome || this.face(s).nome === o.nome)) : o.op === 'ocupa' ? ultima && this.posto.every(h => this.spireEm(h)?.dono === 'eu') : this.cumpridos.has(o.op));
+  }
   /** O herói que espera na fortaleza, se houver. */
   get casa() { return this.casas[0] || null; }
   *jogo() {
     try {
       yield* this.montagem();
       for (this.wave = 1; this.wave <= this.cen.waves.length; this.wave++) yield* this.umaWave(this.wave - 1);
-      this.wave--; const l = this.cen.objetivos.filter(o => o.op === 'sem_spires' ? !this.spires.some(s => s.dono === 'ia' && (!o.nome || this.face(s).nome === o.nome)) : o.op === 'ocupa' ? this.posto.every(h => this.spireEm(h)?.dono === 'eu') : this.cumpridos.has(o.op)).map(o => o.texto);
+      this.wave--; const l = this.valendo(true).map(o => o.texto);
       this.fimObjetivos = l; this.acaba(l.length > 0, l.length ? `Fim da wave ${this.wave}: vitória com ${l.length} objetivo${l.length > 1 ? 's' : ''}.` : `Fim da wave ${this.wave} sem nenhum objetivo cumprido.`);
     } catch (e) { if (e !== FIM) throw e; }
   }

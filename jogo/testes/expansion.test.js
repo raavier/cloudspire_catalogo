@@ -92,3 +92,8 @@ test('Dywen empurrada para o próprio gate, sem vizinho livre, volta à fortalez
   const p = mesa(), d = poe(p, 'Dywen', 'ia', '0,1', { vida: 3 }), t = poe(p, 'Taproot', 'ia', '1,0'); p.darb = d; for (const h of ['1,2', '0,3', '-1,2', '-1,0', '0,-1']) if (p.hexes.has(h) && p.hexes.get(h).t >= 0) poe(p, 'War Briar', 'ia', h);
   roda(p.desloca(d, p.gate('ia'), t)); assert(!p.unidades.includes(d)); assert.equal(p.casasIA[0], d); p.preparoIA(1); assert.equal(p.fila.ia.at(-1), d); assert.equal(d.vida, 3);
 });
+test('gate derrubado na última wave: os objetivos "no fim da wave" contam; antes dela, não', () => {
+  const cai = (c, w, prepara) => { const p = new Partida(DADOS, { cenario: c, semente: 1, revisao: REVISAO, renown: 1 }); p.limite = 0; prepara(p); p.wave = w; p.gates.ia.vida = 0; try { p.confereGates(); } catch { /* FIM */ } return p.fim.renown; };
+  const sem = p => { p.spires = p.spires.filter(s => s.dono !== 'ia'); }; assert.equal(cai('ignition', 3, sem), 1); assert.equal(cai('ignition', 4, sem), 3); assert.equal(cai('ignition', 4, () => {}), 1);
+  const posto = p => { sem(p); const q = p.pecaFaccao('Dispatch Platform').id; for (const h of p.posto) p.spires.push({ spire: true, id: ++p.contador, peca: q, lado: 0, dono: 'eu', h, melhorias: ['ataque'], usou: {} }); }; assert.equal(cai('expansion', 4, posto), 0); assert.equal(cai('expansion', 5, posto), 1);
+});
