@@ -136,8 +136,9 @@ export class Movimento extends Combate {
     if (!naFila) {
       if (this.tem(u, 'Anarchy')) { const d = this.d6('o resultado do dado de Anarchy'); this.diz(`Anarchy: ${d}.`, { h: u.h }); if (d >= 5) { this.descarteMercado.push(u.peca); this.diz(`${this.nome(u)} vai embora.`, { h: u.h }); this.sai(u); return; } }
       if (u.dono === 'eu' && this.tem(u, 'Unruly')) {
-        let r = this.rola(this.dadoForsaken, 'o resultado do dado forsaken'); this.diz(`Dado forsaken: ${r}.`, { h: u.h, k: 'dado', q: u.id });
-        if (this.avancou('Honor Pit', 3) && (yield* this.confirma(`O dado forsaken deu "${r}". Rolar de novo?`, 'Rolar de novo', 'Aceitar'))) { r = this.rola(this.dadoForsaken, 'o resultado do dado forsaken'); this.diz(`Dado forsaken: ${r}.`, { h: u.h, k: 'dado', q: u.id }); }
+        const quer = { 'não move': 'não anda neste turno, mas pode atacar', 'não ataca': 'anda, mas não ataca neste turno', 'sem efeito': 'anda e ataca normalmente' }, rola = () => { const r = this.rola(this.dadoForsaken, 'o resultado do dado forsaken'); this.diz(`Dado forsaken: ${r}. ${this.nome(u)} ${quer[r]}.`, { h: u.h, k: 'dado', q: u.id }); return r; };
+        let r = rola(); const bom = r === 'sem efeito';
+        if (this.avancou('Honor Pit', 3) && (yield* this.confirma(`O dado forsaken deu "${r}": ${this.nome(u)} ${quer[r]}. Rolar de novo?`, 'Rolar de novo', bom ? 'Aceitar (recomendado)' : 'Aceitar', { hex: u.h, avisos: [bom ? { t: 'Este já é o melhor resultado: rolar de novo só pode igualar ou piorar.', tom: 'bom' } : { t: 'Vale o segundo resultado, mesmo que seja pior. Em 1 de cada 3 vezes sai "sem efeito", o melhor.' }] }))) r = rola();
         if (r === 'não move') { u.moveu = true; u.parado = true; return; } if (r === 'não ataca') u.semAtaque = true;
       }
     }

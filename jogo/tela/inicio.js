@@ -5,6 +5,7 @@ import * as O from '../online.js';
 import * as Relato from '../relato.js';
 import { NOVIDADES } from '../novidades.js';
 import * as L from './livro.js';
+import { carteira } from '../campanha.js';
 
 let C, faz, versao, notaAtual = ''; export const usa = (c, f, v) => { C = c; faz = f; versao = v; };
 const VISTA = () => 'cs_novidades:' + S.login;
@@ -21,17 +22,20 @@ export function sobre(J) { return el('details', {}, el('summary', {}, 'Objetivos
 const melhor = (l, k) => l.filter(d => d.cenario === k && d.fim?.venceu).reduce((m, d) => Math.max(m, d.fim.renown), k === 'ignition' ? le('cs_melhor:' + S.login)?.renown || 0 : 0);
 /** O renown do melhor resultado em um cenário, que o capítulo seguinte usa. */
 export const renownDe = k => melhor(O.noAparelho(), k);
+/** O que há para gastar antes do cenário, ou null se não há nada. */
+const bolsa = k => { const c = carteira(C.jogo, k, O.noAparelho(), renownDe); return c.tem ? c : null; };
+const gastar = c => { const g = c.itens.filter(v => v.estado === 'guardada').map(v => v.nome); return [c.livre > 0 && `${c.livre} de renown para gastar em vantagens`, g.length > 0 && `${g.length > 1 ? 'vantagens guardadas' : 'vantagem guardada'}: ${g.join(', ')}`].filter(Boolean).join(' · ') + '.'; };
 const heranca = J => J.herda.texto.replace('#', renownDe(J.herda.cenario) || 1);
 function andamento(d, principal) {
   return el('div', { class: 'partida' }, el('div', {}, el('b', {}, nomeCenario(d.cenario)), el('small', {}, `Wave ${Math.max(1, d.wave)} de ${C.jogo[d.cenario]?.waves.length || '?'} · ${d.respostas.length} escolhas · ${quando(d.ts)}`)),
-    el('button', { class: principal ? 'pri' : null, onclick: () => faz.abre(d) }, 'Continuar'), el('button', { class: 'leve', 'aria-label': 'Abandonar esta partida', title: 'Abandonar', onclick: () => { if (confirm('Abandonar esta partida? Ela sai da lista e não conta nas estatísticas.')) { O.salva({ ...d, estado: 'encerrada', ts: Date.now() }); pinta(); } } }, '✕'));
+    el('button', { class: principal ? 'pri' : null, onclick: () => faz.abre(d) }, 'Continuar'), el('button', { class: 'leve', 'aria-label': 'Abandonar esta partida', title: 'Abandonar', onclick: () => { if (confirm('Abandonar esta partida? Ela sai da lista e não conta nas estatísticas.' + (d.config.vantagens?.usa.length ? ' As vantagens usadas nela voltam para você.' : ''))) { O.salva({ ...d, estado: 'encerrada', ts: Date.now() }); pinta(); } } }, '✕'));
 }
 const terminada = d => el('div', { class: 'partida' }, el('div', {}, el('b', {}, nomeCenario(d.cenario)), el('small', { class: d.fim?.venceu ? 'certa' : 'errada' }, `${d.fim?.venceu ? `Vitória, ${d.fim.renown} de renown` : 'Derrota'} na wave ${d.wave} · ${quando(d.ts)}`)), el('button', { onclick: () => faz.abre(d) }, 'Rever'));
 function cartao([k, J], l, principal) {
-  const h = porNome(J.heroi?.nome || J.capa), i = porNome(J.heroi_ia.nome), m = melhor(l, k), jogou = l.some(d => d.cenario === k && d.estado === 'fim');
+  const h = porNome(J.heroi?.nome || J.capa), i = porNome(J.heroi_ia.nome), m = melhor(l, k), jogou = l.some(d => d.cenario === k && d.estado === 'fim'), c = bolsa(k);
   return el('section', { class: 'cenario' }, el('div', { class: 'duelo' }, imagem(h.lados[0].img, 'm', { class: 'eu', alt: h.lados[0].nome }), el('div', {}, el('p', { class: 'olho' }, `Capítulo ${J.capitulo} · ${J.waves.length} waves`), el('h2', {}, J.nome), el('p', { class: 'peq' }, `${J.jogador} contra ${J.ia}`)), imagem(i.lados[0].img, 'm', { class: 'ia', alt: i.lados[0].nome })),
-    el('p', {}, J.resumo), m > 0 ? el('p', { class: 'certa' }, `Vencido. Seu melhor: ${m} de ${J.objetivos.length} de renown.`) : jogou && el('p', { class: 'peq' }, 'Ainda sem vitória.'), J.herda && el('p', { class: 'peq' }, heranca(J)),
-    el('button', { class: principal ? 'pri op' : 'op', onclick: () => L.historia(J, { comeca: () => faz.nova(k), nota: J.herda && heranca(J) }) }, 'Começar'), sobre(J));
+    el('p', {}, J.resumo), m > 0 ? el('p', { class: 'certa' }, `Vencido. Seu melhor: ${m} de ${J.objetivos.length} de renown.`) : jogou && el('p', { class: 'peq' }, 'Ainda sem vitória.'), J.herda && el('p', { class: 'peq' }, heranca(J)), c && el('p', { class: 'peq renown' }, gastar(c)),
+    el('button', { class: principal ? 'pri op' : 'op', onclick: () => L.historia(J, { comeca: volta => { const b = bolsa(k); if (b) L.vantagens(J, b, v => faz.nova(k, v), volta); else faz.nova(k); }, carteira: c, nota: J.herda && heranca(J) }) }, 'Começar'), sobre(J));
 }
 const SITUACAO = { conta: 'Guardadas na sua conta: dá para continuar em outro aparelho.', enviando: 'Enviando para a sua conta…', aparelho: 'Por enquanto, guardadas só neste aparelho. O envio para a conta é tentado de novo sozinho.' };
 export const situacao = s => SITUACAO[s] || '';

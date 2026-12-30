@@ -23,8 +23,8 @@ function guarda() { if (revendo) return; D = { ...D, config: P.config, respostas
 // ---- começo
 const cenario = () => P.cen;
 function inicio(nota) { para(); P = null; D = null; I.mostra(nota); }
-function nova(k) {
-  const J = C.jogo[k], config = { cenario: k, semente: crypto.getRandomValues(new Uint32Array(1))[0], revisao: REVISAO, ...(J.herda ? { renown: I.renownDe(J.herda.cenario) || 1 } : {}) };
+function nova(k, vantagens) {
+  const J = C.jogo[k], config = { cenario: k, semente: crypto.getRandomValues(new Uint32Array(1))[0], revisao: REVISAO, ...(J.herda ? { renown: I.renownDe(J.herda.cenario) || 1 } : {}), ...(vantagens ? { vantagens } : {}) };
   const [p, linhas] = filma(() => new PartidaFilmada(C, config)); P = p; revendo = false; D = { v: 1, id: O.novoId(), cenario: k, criada: Date.now() }; guarda(); abre(); if (linhas.length) toca(cenas(linhas, linhas[0].E));
 }
 function continua(d) {
@@ -122,7 +122,7 @@ const resumo = f => [[f.vida != null && `vida ${f.vida}`, f.ataque != null && `a
 function botao(o, i, n) {
   const f = o.peca ? P.peca(o.peca).lados[o.lado || 0] : null, t = o.terra && P.terra(o.terra), alvo = o.t && o.t.tipo !== 'gate' ? o.t.x : o.s || o.m && (o.m.visto || o.m.aberto) && o.m || null, x = !f && (o.u || alvo), marca = v => () => M.acende(v ? o.hexes || [o.de, o.hex].filter(Boolean) : []);
   const b = el('button', { class: 'opc' + (o.passa ? ' passa' : ''), 'data-n': n, 'data-i': i, onclick: () => responde(i) }, el('span', { class: 'n' }, String(n)), f && rosto(f.img, { d: { 'data-p': `${o.peca}:${o.lado || 0}` } }), t && rosto(t.img, { classe: 'terra' }), x && rosto(P.face(x).img, { classe: x.dono, d: { 'data-f': x.id } }), o.u && o.t && [icone('segue'), alvo ? rosto(P.face(alvo).img, { classe: alvo.dono, d: { 'data-f': alvo.id } }) : el('span', { class: 'rosto brasao ia' }, icone('gate'))], !f && !x && !t && o.melhoria && el('span', { class: 'mel-h ' + o.melhoria }, icone(o.melhoria)),
-    el('span', { class: 'tx' }, o.texto, f && el('small', {}, resumo(f)), o.carta && el('small', {}, cartaPt(o.carta)), o.avanco && el('small', {}, rico(o.avanco.pt || o.avanco.texto)), t && !o.hexes && el('small', {}, t.hexes.map(h => h.terreno + (h.well ? ' com well' : '')).join(', '))));
+    el('span', { class: 'tx' }, o.texto, f && el('small', {}, resumo(f)), o.carta && el('small', {}, cartaPt(o.carta)), o.aviso && el('small', { class: 'alerta' }, o.aviso), o.avanco && el('small', {}, rico(o.avanco.pt || o.avanco.texto)), t && !o.hexes && el('small', {}, t.hexes.map(h => h.terreno + (h.well ? ' com well' : '')).join(', '))));
   if (o.hexes || o.hex) { b.onpointerenter = b.onfocus = marca(true); b.onpointerleave = b.onblur = marca(false); } return b;
 }
 function chip(o, i, n) { const k = /Para onde vai|sem avanço/.test(P.pedido.texto) ? M.torresEm(o.hex).length : 0, b = el('button', { class: 'chip', 'data-n': n, 'data-i': i, onclick: () => responde(i) }, o.texto, k > 0 && el('i', { title: `${k} torre${k > 1 ? 's' : ''} inimiga${k > 1 ? 's' : ''} alcança${k > 1 ? 'm' : ''}` }, String(k))); b.onpointerenter = b.onfocus = () => M.acende([o.hex]); b.onpointerleave = b.onblur = () => M.acende([]); return b; }
@@ -131,14 +131,14 @@ function painel() {
   const vezDe = P.fim ? 'Fim da partida' : P.vez === 'ia' ? `Turno dos ${P.cen.ia}: você decide` : P.vez ? 'Sua vez' : FASES.find(f => f[0] === P.fase)?.[1] || P.fase;
   if (P.fim) { pergunta.textContent = P.fim.texto; extra.append(el('div', {}, P.fim.objetivos.map(o => el('p', { class: 'certa' }, '✓ ' + o)), el('p', {}, `Renown ganho: ${P.fim.renown} de ${P.cen.objetivos.length}.`), el('p', { class: 'peq' }, 'O quadro Objetivos, abaixo, diz o que faltou. A partida fica em Terminadas, na tela inicial, com o diário inteiro.')), el('button', { class: 'pri op', onclick: () => inicio() }, 'Voltar ao começo')); }
   else {
-    pergunta.textContent = q.texto; const aj = ajudaDa(q.texto); if (aj) extra.append(el('p', { class: 'porque' }, aj)); if (q.carta) extra.append(el('p', {}, cartaPt(q.carta))); if (q.peca) extra.append(K.daPeca(q.peca, 0, true));
+    pergunta.textContent = q.texto; const aj = ajudaDa(q.texto); if (aj) extra.append(el('p', { class: 'porque' }, aj)); if (q.carta) extra.append(el('p', {}, cartaPt(q.carta))); if (q.peca) extra.append(K.daPeca(q.peca, 0, true)); if (q.avisos?.length) extra.append(el('ul', { class: 'avisos' }, q.avisos.map(a => el('li', { class: a.tom }, a.t))));
     const l = q.opcoes.map((o, i) => [o, i]).filter(([o]) => !foco || o.hex === foco || o.passa), curtas = l.filter(([o]) => o.hex && !o.t && !o.s && !o.u && !o.m), resto = l.filter(x => !curtas.includes(x)); let n = 0;
     if (curtas.length) ops.append(el('p', { class: 'peq' }, 'Escolha um hex aceso no mapa ou aqui:'), el('div', { class: 'curtas' }, curtas.map(([o, i]) => chip(o, i, ++n))));
     ops.append(...resto.map(([o, i]) => botao(o, i, ++n))); if (foco) ops.append(el('button', { class: 'opc passa', onclick() { foco = null; desenha(); } }, 'Ver todas as opções')); M.opcoes(q.opcoes);
   }
   if (P.fim) M.opcoes([]);
   if (pendente) {
-    const o = q.opcoes[pendente.i]; pergunta.textContent = 'Confirma esta escolha?'; M.opcoes([]); M.acende([o.de, o.hex].filter(Boolean)); poe(extra, el('p', {}, q.texto, ' ', el('b', {}, o.texto)), el('p', { class: 'novidade' }, icone('estrela'), el('span', {}, 'Algo novo vai aparecer: ', el('b', {}, pendente.oque), '. Depois disso não dá mais para voltar.')));
+    const o = q.opcoes[pendente.i]; pergunta.textContent = 'Confirma esta escolha?'; M.opcoes([]); M.acende([o.de, o.hex].filter(Boolean)); poe(extra, el('p', {}, q.texto, ' ', el('b', {}, o.texto)), o.aviso && el('ul', { class: 'avisos' }, el('li', {}, o.aviso)), el('p', { class: 'novidade' }, icone('estrela'), el('span', {}, 'Algo novo vai aparecer: ', el('b', {}, pendente.oque), '. Depois disso não dá mais para voltar.')));
     poe(ops, el('button', { class: 'opc confirma', 'data-n': 1, onclick: () => responde(pendente.i, true) }, el('span', { class: 'n' }, '1'), el('span', { class: 'tx' }, 'Confirmar')), el('button', { class: 'opc passa', 'data-n': 2, onclick: cancela }, el('span', { class: 'n' }, '2'), el('span', { class: 'tx' }, 'Cancelar e escolher de novo')), caixaAviso());
     poe($('#faixa'), el('b', {}, 'Confirme no painel')); $('#faixa').hidden = false; $('#faixa').className = '';
   }
@@ -161,7 +161,7 @@ function mesa() {
     dobra('obj', 'Objetivos', L.objetivos(P)),
     dobra('waves', 'Waves do cenário: quem vem', U.waves()),
     dobra('jogo', 'Torres e landmarks', el('div', { class: 'fichas' }, [...P.spires, ...P.marcos.filter(m => m.aberto)].map(f))),
-    dobra('meu', 'O que é seu', el('div', { class: 'fichas' }, P.casas.map(f), P.meus.map(p)), P.terras.map(t => el('p', {}, `Earthscape ${P.terra(t).numero} por colocar.`)), [...P.minhasReliquias, ...P.ativasReliquias].map(id => el('div', { class: 'tal' }, el('b', {}, P.carta(id).nome), el('p', {}, cartaPt(id)))), av.map(([e, a]) => el('div', { class: 'tal' }, el('b', {}, `${e.nome}: ${a.nome}`), el('p', {}, rico(a.pt || a.texto)))), !P.casas.length && !P.meus.length && !P.terras.length && !P.minhasReliquias.length && !av.length && el('p', { class: 'peq' }, 'Nada guardado ainda.')),
+    dobra('meu', 'O que é seu', (P.config.vantagens?.usa || []).map(id => P.cen.vantagens.find(v => v.id === id)).map(v => el('div', { class: 'tal' }, el('b', {}, `Vantagem: ${v.nome}`), el('p', {}, v.texto, ['reprioritize', 'inside'].includes(v.id) && el('b', {}, P.vantagens.has(v.id) ? ' Ainda não usada.' : ' Já usada.')))), el('div', { class: 'fichas' }, P.casas.map(f), P.meus.map(p)), P.terras.map(t => el('p', {}, `Earthscape ${P.terra(t).numero} por colocar.`)), [...P.minhasReliquias, ...P.ativasReliquias].map(id => el('div', { class: 'tal' }, el('b', {}, P.carta(id).nome), el('p', {}, cartaPt(id)))), av.map(([e, a]) => el('div', { class: 'tal' }, el('b', {}, `${e.nome}: ${a.nome}`), el('p', {}, rico(a.pt || a.texto)))), !P.casas.length && !P.meus.length && !P.terras.length && !P.minhasReliquias.length && !av.length && el('p', { class: 'peq' }, 'Nada guardado ainda.')),
     dobra('loja', 'Market', el('div', { class: 'fichas' }, P.oferta.map(p)), P.baralhoTerras.length ? el('p', { class: 'peq' }, `Earthscape à venda: ${P.terra(P.baralhoTerras.at(-1)).numero}, por 2 Source.`) : null),
     Object.assign(I.sobre(P.cen), { open: abertas.has('cen'), ontoggle: lembra('cen') }), dobra('log', 'Diário completo', el('ol', { class: 'diario' }, doNovo(P.log).map(linha))), dobra('ritmo', 'Ritmo do jogo', seletor(), caixaAviso()), O.naConta() && el('button', { class: 'op', id: 'bRelataJ', onclick: relata }, 'Relatar, sugerir ou elogiar'));
 }

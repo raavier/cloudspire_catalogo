@@ -32,6 +32,7 @@ const PERGUNTAS = [
   [/compram um mercenário/, 'Eles levam o mais caro. No empate, você decide qual enfrentar.'],
   [/^Ram:/, 'Tirar o ataque ignora a fortificação e deixa a torre atirando menos.'],
   [/^Improve/, 'É um reforço dos inimigos; prefira a torre que menos atrapalha.'],
+  [/^Inside Information/, 'É a sua vantagem de renown, e só dá para usar uma vez. O quadro do cenário diz o que cada resultado do dado faria.'],
   [/^Mining/, 'Devolvida, ela rende 6 Source e pode ser construída de novo na próxima wave.'],
   [/^Quick Strike/, 'Quem tem Quick Strike pode atacar antes de levar os tiros.'],
   [/^Splash/, 'O respingo também atinge peças suas que estejam ao lado do alvo.'],

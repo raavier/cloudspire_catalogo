@@ -20,7 +20,7 @@ export class Combate extends Tabuleiro {
   *invocam() {
     for (const u of this.invocacoes.splice(0)) {
       if (u.fora || u.vida !== 1 || !this.tem(u, 'Summon')) continue;
-      const p = [this.cen.waves[this.wave - 1].invoca.replace('*', ''), 'Grizzled Oak', 'Ogregrowth', 'Treed', 'Vineherald', 'War Briar'].map(n => this.pecaFaccao(n)).find(p => this.noBarracks(p.id) > 0); if (p) this.invoca(u, p);
+      const p = this.invocada(); if (p) this.invoca(u, p);
     }
   }
   invoca(u, p) {
@@ -182,11 +182,20 @@ export class Combate extends Tabuleiro {
     if (!this.tem(u, 'Dodge') || n < this.resistencia(u)) return false;
     this.diz(`${this.nome(u)} esquiva: perde as melhorias e volta ao lado básico, com ${u.vida} de vida.`, { h: u.h, forte: 1, k: 'esquiva', a: u.id }); u.melhorias = []; u.lado = 0; return true;
   }
+  /** Quem o Summon chamaria agora. */
+  invocada() { return [this.cen.waves[this.wave - 1]?.invoca?.replace('*', ''), 'Grizzled Oak', 'Ogregrowth', 'Treed', 'Vineherald', 'War Briar'].map(n => this.pecaFaccao(n)).find(p => p && this.noBarracks(p.id) > 0); }
+  /** O que `n` de dano faz com a unidade, para quem joga saber antes de escolher: { cai, chama, texto }. */
+  previsao(u, n) {
+    const f = Math.min(n, this.conta(u, 'fortificação')), vida = u.vida - (n - f), cai = vida <= 0, p = !cai && n > f && vida === 1 && u.dono === 'ia' && this.tem(u, 'Summon') && this.invocada(), chama = p ? this.nome({ peca: p.id, lado: 1 }) : null;
+    return { cai, chama, texto: cai ? `cai${u.grupo?.length ? `, e ${this.nome(u.grupo[0])} assume o lugar` : ''}` : chama ? `fica com 1 de vida e invoca ${chama}` : `${f ? 'perde fortificação e ' : ''}fica com ${vida} de vida` };
+  }
+  /** Uma linha de aviso sobre alguém: boa ou ruim para quem joga. */
+  avisoDe(u, texto, ruim) { return { t: `${this.onde(u)}, ${u.dono === 'eu' ? 'seu lado' : u.dono === 'ia' ? 'inimigo' : 'landmark'}: ${texto}.`, tom: ruim ? 'ruim' : 'bom' }; }
   *splash(de, h, alvo, autor) {
     const perto = this.unidades.filter(y => y !== alvo && y !== de && vizinhos(h).includes(y.h) && !(y.dono !== 'neutro' && this.fogueira[y.dono] && this.heroi(y)));
     if (vizinhos(h).includes(de.h) && !de.spire) perto.push(de);
     if (!perto.some(y => this.inimigo(y.dono, de.dono))) return;
-    if (de.dono === 'eu' && !(yield* this.confirma(`Splash: 1 de dano em ${perto.map(y => this.nome(y)).join(', ')}?`, 'Usar o Splash', 'Não usar', { hexes: perto.map(y => y.h) }))) return;
+    if (de.dono === 'eu' && !(yield* this.confirma(`Splash: 1 de dano em ${perto.map(y => this.nome(y)).join(', ')}?`, 'Usar o Splash', 'Não usar', { hexes: perto.map(y => y.h), avisos: perto.map(y => { const p = this.previsao(y, 1); return this.avisoDe(y, p.texto, y.dono === 'eu' || p.chama); }) }))) return;
     for (const y of perto) yield* this.fere(y, 1, this.inimigo(y.dono, de.dono) ? autor : {});
   }
   forcaDoGate(l, perto) { return l === 'eu' && this.avancou('Stronghold', perto ? 3 : 2) ? 3 : 1; }

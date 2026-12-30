@@ -2,6 +2,7 @@
 /* global urlImagem */
 import { $, el, poe, icone } from './util.js';
 import { nomeHex } from '../motor/mapa.js';
+import { escolha } from '../campanha.js';
 
 const lista = (l, c) => el('ul', { class: c }, l.map(t => el('li', {}, t)));
 /** Realça o começo de um item: "1–2:", "A:", "Wave 3, começam os heirs.". */
@@ -20,13 +21,28 @@ export function historia(J, o = {}) {
   abre('conto', el('div', { class: 'capa' }, arte(J), el('div', { class: 'titulo' }, olho(J), el('h1', {}, J.nome), el('p', {}, J.historia.titulo))),
     el('div', { class: 'texto' }, J.historia.texto.map(t => el('p', {}, t))),
     el('section', { class: 'missao' }, el('h2', {}, 'Sua missão'), el('p', {}, 'Cumpra ao menos um objetivo. Cada um vale 1 de renown.'), lista(J.objetivos.map(x => x.texto), 'marcas'), el('p', {}, el('b', {}, 'Você perde se: '), J.derrota.map(t => t[0].toLowerCase() + t.slice(1).replace(/\.$/, '')).join('; ') + '.'), o.nota && el('p', { class: 'nota' }, icone('estrela'), o.nota)),
-    el('div', { class: 'cont' }, o.comeca ? el('button', { class: 'pri', id: 'comeca', onclick: () => { fecha(); o.comeca(); } }, 'Começar a partida') : el('button', { class: 'pri', onclick: fecha }, 'Fechar'), el('button', { onclick: () => integra(J, volta) }, 'Regras na íntegra'), o.comeca && el('button', { class: 'leve', onclick: fecha }, 'Agora não')));
+    el('div', { class: 'cont' }, o.comeca ? el('button', { class: 'pri', id: 'comeca', onclick: () => { fecha(); o.comeca(volta); } }, o.carteira ? 'Escolher vantagens e começar' : 'Começar a partida') : el('button', { class: 'pri', onclick: fecha }, 'Fechar'), el('button', { onclick: () => integra(J, volta) }, 'Regras na íntegra'), o.comeca && el('button', { class: 'leve', onclick: fecha }, 'Agora não')));
 }
 /** As regras do cenário, como no livro. */
 export function integra(J, volta) {
   abre('regras', olho(J), el('h1', {}, J.nome), el('p', { class: 'peq' }, `Todas as regras do cenário, da página ${J.pagina + 1} do livro solo em diante, em português.`),
     el('nav', {}, J.integra.map(([t], i) => el('button', { onclick: () => $(`#rg${i}`).scrollIntoView({ block: 'start' }) }, t))), J.integra.map(([t, l], i) => el('section', { id: 'rg' + i }, el('h2', {}, t), el('ul', {}, l.map(item)))),
     el('div', { class: 'cont' }, volta && el('button', { onclick: volta }, '← Voltar à história'), el('button', { class: 'pri', onclick: fecha }, 'Fechar')));
+}
+/** Antes do cenário: gastar renown em uma vantagem e dizer quais usar nesta partida. `c` é a carteira; `comeca` recebe a escolha. */
+export function vantagens(J, c, comeca, volta) {
+  let compra = null, usa = new Set(); const corpo = el('div', { class: 'vants' }), pe = el('div', { class: 'cont' }), conta = el('p', { class: 'nota', role: 'status' });
+  const op = (t, ligado, onclick, id) => el('button', { 'aria-pressed': String(ligado), 'data-v': id, onclick }, t);
+  const quer = (v, usar) => { const igual = compra === v.id && usa.has(v.id) === usar; if (compra) usa.delete(compra); compra = igual ? null : v.id; if (!igual && usar) usa.add(v.id); pinta(); };
+  const acoes = { compra: v => [op('Comprar e usar agora', compra === v.id && usa.has(v.id), () => quer(v, true), v.id), op('Comprar e guardar', compra === v.id && !usa.has(v.id), () => quer(v, false), v.id + ':guarda')], guardada: v => [op('Usar nesta partida', usa.has(v.id), () => { if (!usa.delete(v.id)) usa.add(v.id); pinta(); }, v.id)] };
+  const diz = { usada: 'Já usada', guardada: 'Guardada', cara: 'Falta renown' };
+  function pinta() {
+    const p = c.itens.find(v => v.id === compra), nomes = c.itens.filter(v => usa.has(v.id)).map(v => v.nome);
+    poe(corpo, c.itens.map(v => el('section', { class: `vant v-${v.estado}${v.id === compra || usa.has(v.id) ? ' posta' : ''}` }, el('header', {}, el('b', {}, v.nome), el('span', {}, icone('estrela'), String(v.custo)), diz[v.estado] && el('i', {}, diz[v.estado])), el('p', {}, v.texto), acoes[v.estado] && el('div', { class: 'acoes' }, acoes[v.estado](v)))));
+    poe(conta, icone('estrela'), el('span', {}, p ? `Gasta ${p.custo} de renown; ${c.livre - p.custo === 1 ? 'sobra' : 'sobram'} ${c.livre - p.custo}. ` : '', nomes.length ? `Nesta partida: ${nomes.join(', ')}. Só se gasta se você vencer.` : p ? `${p.nome} fica guardada para outra partida.` : 'Nada escolhido: seu renown continua guardado.'));
+    poe(pe, conta, el('button', { class: 'pri', id: 'comecaV', onclick: () => { const x = escolha(c, { compra, usa: [...usa] }); fecha(); comeca(x); } }, compra || usa.size ? 'Começar com esta escolha' : 'Começar sem vantagem'), el('button', { onclick: volta }, '← Voltar à história'));
+  }
+  pinta(); abre('regras', olho(J), el('h1', {}, 'Vantagens'), el('p', {}, `Você ganhou ${c.ganho} de renown nos capítulos anteriores${c.gasto ? `, já gastou ${c.gasto}` : ''} e tem `, el('b', {}, `${c.livre} para gastar`), '. Dá para comprar uma vantagem por partida; as guardadas podem ser usadas juntas.'), el('p', { class: 'peq' }, 'Regra da casa: a vantagem usada só se gasta se você vencer. Se perder ou abandonar a partida, ela e o renown voltam. No livro, não voltariam.'), corpo, pe);
 }
 export const botoes = J => J.historia && el('div', { class: 'atalhos-i' }, el('button', { class: 'bHist', onclick: () => historia(J) }, 'Ler a história'), el('button', { class: 'bInt', onclick: () => integra(J) }, 'Regras na íntegra'));
 
