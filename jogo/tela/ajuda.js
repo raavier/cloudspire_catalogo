@@ -25,6 +25,13 @@ const PERGUNTAS = [
   [/As opções avançam o mesmo tanto|mesma distância/, 'Os caminhos são equivalentes para os inimigos, então quem decide é você. Escolha o que mais ajuda o seu lado.'],
   [/^A IA ataca/, 'A IA já decidiu quem ataca quem; o empate na ordem fica com você.'],
   [/explode\?/, 'O elfinkaze causa 2 de dano em todos em volta e sai do jogo.'],
+  [/^Quem o|vai atrás da unidade mais próxima/, 'O herói deles vai sempre à sua unidade mais perto. No empate, você decide.'],
+  [/ao lado de uma pesquisa/, 'Só dá para pegar antes de mover, uma por herói. Ela conta quando ele volta à fortaleza; se ele cair, ela fica no hex.'],
+  [/^Qual spire do posto/, 'É para ela que os seus minions vão andar. As duas estão à mesma distância; a escolha vale até ela cair ou até a próxima wave.'],
+  [/perde a melhoria de baixo\?/, 'As melhorias são a vida da torre. Uma spire do posto com uma melhoria só cairia aqui.'],
+  [/compram um mercenário/, 'Eles levam o mais caro. No empate, você decide qual enfrentar.'],
+  [/^Ram:/, 'Tirar o ataque ignora a fortificação e deixa a torre atirando menos.'],
+  [/^Improve/, 'É um reforço dos inimigos; prefira a torre que menos atrapalha.'],
   [/^Mining/, 'Devolvida, ela rende 6 Source e pode ser construída de novo na próxima wave.'],
   [/^Quick Strike/, 'Quem tem Quick Strike pode atacar antes de levar os tiros.'],
   [/^Splash/, 'O respingo também atinge peças suas que estejam ao lado do alvo.'],
@@ -34,10 +41,11 @@ export const ajudaDa = t => PERGUNTAS.find(([r]) => r.test(t))?.[1];
 
 /** Por que aquilo aconteceu. */
 export const PORQUE = {
+  posto: { ia: 'Com uma spire sua no posto, os minions deles vão a ela, não ao seu gate.', eu: 'Seus minions avançam rumo à spire marcada do posto. Quando as três caírem, vão ao gate inimigo.' },
   mov: { ia: 'Os minions deles andam tudo o que podem pelo caminho mais curto até o seu gate.', eu: 'Seus minions avançam rumo ao gate inimigo.' },
   tiros: { ia: 'Depois que você se move, cada torre inimiga atira uma vez. Cada melhoria de ataque é um dado: quase sempre 1, às vezes 0 ou 2.', eu: 'Suas torres atiram depois que os inimigos se movem.' },
   luta: { ia: 'O alvo que sobrevive revida, se ainda não revidou neste turno.', eu: 'O alvo que sobrevive revida, se ainda não revidou neste turno.' },
   bomba: { ia: 'O elfinkaze voa até o herói, explode e sai do jogo.' },
-  evento: { ia: 'Toda wave começa com um dado que ajuda os inimigos.' },
+  evento: { ia: 'O dado do começo da wave quase sempre ajuda os inimigos.' },
   fimwave: { ia: 'A batalha acaba quando não resta minion em jogo. Torres e heróis continuam onde estão.' },
 };

@@ -6,6 +6,7 @@ import { efeito, lados } from './unidades.js';
 const LUGAR = {
   Brawnen: { Stronghold: [876, 652], Gateport: [733, 551], Smelter: [609, 189], 'Honor Pit': [560, 636], Assembly: [606, 771], 'Source Drill': [615, 1136] },
   Heirs: { 'Academy Peak': [637, 1138], Stables: [519, 725], 'Kaze Roost': [580, 523], Gateport: [695, 929], Airstrip: [755, 552], Sanctuary: [875, 653] },
+  Grovetenders: { Gateport: [573, 1255], Sharpener: [580, 963], 'Inner Oak': [874, 652], 'Sacred Grove': [738, 566], 'Forming Glade': [591, 185], 'Hall Of Shaping': [713, 799] },
 };
 const PASSO = 33;
 let P, C, abre; export const usa = (p, c, a) => { P = p; C = c; abre = a; };

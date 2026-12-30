@@ -13,7 +13,19 @@ export class Combate extends Tabuleiro {
     while (resta > 0 && u.melhorias.includes('fortificação')) { u.melhorias.splice(u.melhorias.indexOf('fortificação'), 1); resta--; }
     u.vida -= resta;
     this.diz(`${this.nome(u)} sofre ${n} de dano${u.vida > 0 ? ` e fica com ${u.vida} de vida` : ''}.`, { h: u.h, k: 'dano', n, a: u.id });
-    if (u.vida <= 0) yield* this.derrota(u, autor);
+    if (u.vida <= 0) return yield* this.derrota(u, autor);
+    if (u.vida === 1 && u.dono === 'ia' && this.tem(u, 'Summon')) { this.invocacoes.push(u); if (!this.emAtaque) yield* this.invocam(); }
+  }
+  /** Summon da IA: quem ficou com exatamente 1 de vida chama a unidade da wave, depois do ataque e do revide, e vai para baixo dela. */
+  *invocam() {
+    for (const u of this.invocacoes.splice(0)) {
+      if (u.fora || u.vida !== 1 || !this.tem(u, 'Summon')) continue;
+      const p = [this.cen.waves[this.wave - 1].invoca.replace('*', ''), 'Grizzled Oak', 'Ogregrowth', 'Treed', 'Vineherald', 'War Briar'].map(n => this.pecaFaccao(n)).find(p => this.noBarracks(p.id) > 0); if (p) this.invoca(u, p);
+    }
+  }
+  invoca(u, p) {
+    const nome = this.nome(u); Object.assign(u, { grupo: [{ peca: u.peca, lado: 1, melhorias: [] }, ...u.grupo], peca: p.id, lado: 1, melhorias: [], usou: {}, trocas: (u.trocas || 0) + 1, moveu: true, atacou: false, revidou: false }); u.vida = this.face(u).vida;
+    this.diz(`Summon: ${nome} invoca ${this.nome(u)} e vai para baixo dele.`, { h: u.h, forte: 1, k: 'troca', a: u.id });
   }
   tira(u) {
     this.unidades = this.unidades.filter(x => x !== u); this.fila.eu = this.fila.eu.filter(x => x !== u); this.fila.ia = this.fila.ia.filter(x => x !== u); u.fora = true;
@@ -27,12 +39,16 @@ export class Combate extends Tabuleiro {
   *derrota(u, autor = {}) {
     const face = this.face(u), tipo = this.peca(u.peca).tipo, h = u.h, nome = this.nome(u), inimiga = autor.lado && this.inimigo(autor.lado, u.dono);
     this.diz(`${nome} é derrotad${/minion/.test(tipo) || this.heroi(u) ? 'o' : 'a'}.`, { h, forte: 1, k: 'morre', a: u.id });
-    if (/^Mercado/.test(this.peca(u.peca).conjunto)) this.descarteMercado.push(u.peca);
-    this.sai(u);
-    if (tipo === 'hero' && u.dono === 'eu') this.acaba(false, `${nome} foi derrotado. O cenário está perdido.`);
+    if (/^Mercado/.test(this.peca(u.peca).conjunto) && tipo !== 'hero') this.descarteMercado.push(u.peca);
+    if (u.item) { this.itens.push({ n: u.item, h }); this.diz(`A Pesquisa ${u.item} fica no hex.`, { h }); u.item = null; }
+    if (inimiga && autor.u && tipo === 'minion' && !/^Mercado/.test(this.peca(u.peca).conjunto) && this.tem(autor.u, 'Capture') && this.capturados[autor.lado].length < 3) { this.capturados[autor.lado].push(u.peca); this.diz(`Capture: ${nome} fica preso até o gate ${autor.lado === 'eu' ? 'da ' + this.cen.jogador : 'dos ' + this.cen.ia} levar dano.`, { h }); }
+    this.sai(u); if (tipo === 'hero') this.mortos.push(u.peca);
+    if (tipo === 'hero' && u.dono === 'eu' && this.cen.heroi) this.acaba(false, `${nome} foi derrotado. O cenário está perdido.`);
     if (inimiga && autor.lado === 'eu') yield* this.recompensa(face.recompensa, h, nome);
-    if (inimiga && autor.u) yield* this.sobeNivel(autor.u);
+    if (inimiga && autor.u) { yield* this.sobeNivel(autor.u); yield* this.assistem(autor.u); }
   }
+  /** Assist: um herói ao lado de quem derrotou também sobe de nível. */
+  *assistem(u) { if (!u.fora) for (const x of this.ativas(u.dono).filter(x => x !== u && this.tem(x, 'Assist') && vizinhos(u.h).includes(x.h))) yield* this.sobeNivel(x); }
   *recompensa(r = {}, h, nome) {
     this.ganha(r.source || 0, nome);
     for (let i = 0; i < (r.reliquia || 0); i++) yield* this.ganhaReliquia();
@@ -48,7 +64,11 @@ export class Combate extends Tabuleiro {
   carta(id) { return this.dados.cartas.find(c => c.id === id); }
   *sobeNivel(u) {
     if (u.fora || !this.heroi(u)) return;
-    if (u.dono === 'ia') { u.melhorias.push('ataque'); this.diz(`${this.nome(u)} ganha uma melhoria de ataque.`, { h: u.h, k: 'nivel', a: u.id }); return; }
+    if (u.dono === 'ia') {
+      if (!this.chefe(u) && u.melhorias.length >= this.capacidade(u)) return;
+      const m = this.chefe(u) && this.cen.heroi_ia.nivel === 'alterna' && u.melhorias.at(-1) !== 'alcance' ? 'alcance' : 'ataque';
+      u.melhorias.push(m); this.diz(`${this.nome(u)} ganha uma melhoria de ${m}.`, { h: u.h, k: 'nivel', a: u.id }); return;
+    }
     if (u.dono !== 'eu') return;
     if (u.melhorias.length < this.capacidade(u)) {
       const tipos = MELHORIAS.filter(m => m !== 'alcance' || this.tem(u, '# Range'));
@@ -58,26 +78,31 @@ export class Combate extends Tabuleiro {
       const antes = this.face(u).vida; u.lado = 1; u.melhorias = []; u.vida += Math.max(0, this.face(u).vida - antes); this.diz(`${this.nome(u)} foi promovido.`, { h: u.h, eu: 1, forte: 1, k: 'nivel', a: u.id });
     }
   }
-  /** Tira a melhoria de baixo; sem melhorias, a spire cai. */
-  *tiraMelhoria(s, autor) {
-    const m = s.melhorias.pop(); this.diz(`${this.onde(s)} perde ${m}.`, { h: s.h, k: 'tira', m, a: s.id });
+  /** Tira uma melhoria, a de baixo se nada for dito; sem melhorias, a spire cai. */
+  *tiraMelhoria(s, autor, i = s.melhorias.length - 1) {
+    const [m] = s.melhorias.splice(i, 1); this.diz(`${this.onde(s)} perde ${m}.`, { h: s.h, k: 'tira', m, a: s.id });
     if (s.melhorias.length) return;
     this.spires = this.spires.filter(x => x !== s); s.fora = true;
     for (const u of this.unidades) if (u.h === s.h) u.poleiro = false;
     if (/^Mercado/.test(this.peca(s.peca).conjunto)) this.descarteMercado.push(s.peca);
     this.diz(`A spire ${this.nome(s)} é derrotada.`, { h: s.h, forte: 1, k: 'morre', a: s.id });
+    if (s.dono === 'eu' && this.posto.includes(s.h)) this.acaba(false, `Você perdeu ${this.onde(s)}, uma spire do posto. O cenário está perdido.`);
     if (autor.lado === 'eu' && s.dono === 'ia') yield* this.recompensa(this.face(s).recompensa, s.h, this.nome(s));
-    if (autor.u && autor.lado !== s.dono) yield* this.sobeNivel(autor.u);
+    if (autor.u && autor.lado !== s.dono) { yield* this.sobeNivel(autor.u); yield* this.assistem(autor.u); }
+    if (s.posto) { if (!this.spires.some(x => x.posto)) this.cumpre('posto'); if (this.marca.eu === s.id) yield* this.escolheMarca('eu'); }
   }
+  /** Um objetivo que vale assim que acontece. O renown só conta se o cenário não for perdido. */
+  cumpre(op) { const o = this.cen.objetivos.find(o => o.op === op); if (!o || this.cumpridos.has(op)) return; this.cumpridos.add(op); this.diz(`Objetivo cumprido: ${o.texto} O cenário continua; não perca.`, { forte: 1, eu: 1, k: 'objetivo' }); }
   *fereSpire(s, n, autor) { if (!s.fora && n >= (s.melhorias.at(-1) === 'fortificação' ? 2 : 1)) yield* this.tiraMelhoria(s, autor); else if (!s.fora) this.diz(`${this.onde(s)} não perde nada.`, { h: s.h, k: 'nada', a: s.id }); }
   *fereGate(l, n) {
     if (n <= 0) return;
     this.gates[l].vida = Math.max(0, this.gates[l].vida - n); this.diz(`O gate ${l === 'eu' ? 'da ' + this.cen.jogador : 'dos ' + this.cen.ia} sofre ${n} e fica com ${this.gates[l].vida}.`, { h: this.gate(l), forte: 1, k: 'dano', n, a: 'gate:' + l });
+    if (this.capturados[l].length) { this.capturados[l] = []; this.diz('Os minions capturados voltam ao barracks deles.'); }
   }
   /** Depois da retaliação, que acontece mesmo com o gate derrotado. */
   confereGates() {
     if (this.gates.eu.vida <= 0) this.acaba(false, `O gate da ${this.cen.jogador} caiu. O cenário está perdido.`);
-    if (this.gates.ia.vida <= 0) { this.fimObjetivos = this.cen.objetivos.filter(o => o.op === 'gate').map(o => o.texto); this.acaba(true, `O gate dos ${this.cen.ia} caiu. Vitória!`); }
+    if (this.gates.ia.vida <= 0) { const l = this.fimObjetivos = this.cen.objetivos.filter(o => o.op === 'gate' || this.cumpridos.has(o.op)).map(o => o.texto); this.acaba(l.length > 0, `O gate dos ${this.cen.ia} caiu${l.length ? '. Vitória!' : ', e o cenário acaba sem nenhum objetivo cumprido.'}`); }
   }
 
   // ---- alvos
@@ -87,6 +112,7 @@ export class Combate extends Tabuleiro {
     let n = bruto;
     if (this.tem(alvo, 'Evasive') && !de.spire && this.tem(de, '# Range')) n = Math.min(n, 1);
     if (this.tem(alvo, 'Armored')) n--;
+    if (this.nomeBase(alvo) === 'Taproot' && this.spires.some(s => s.dono === alvo.dono && this.tem(s, 'Cover') && vizinhos(s.h).includes(alvo.h))) n = Math.min(n, 1);
     if (de.spire && this.tem(alvo, 'Battle Hardened')) n -= 2;
     return Math.max(0, n);
   }
@@ -103,26 +129,33 @@ export class Combate extends Tabuleiro {
         const a = this.ataque(u, x); if (a <= 0) continue;
         const d = this.reduz(x, a, u); l.push({ tipo: this.heroi(x) ? 'heroi' : x.dono === 'neutro' ? 'landmark' : 'minion', x, dano: d, mata: d >= this.resistencia(x) });
       }
-      if (a > 0) for (const s of this.spires) if (s.dono !== u.dono && ver(s.h)) {
+      if (a > 0) for (const s of this.spires) if (s.dono !== u.dono && ver(s.h) && !(this.tem(s, 'Camouflage') && this.dist(u.h, s.h) > 1)) {
+        if (this.tem(u, 'Ram') && s.melhorias.includes('ataque')) { l.push({ tipo: 'spire', x: s, dano: 1, mata: s.melhorias.length === 1 }); continue; }
         const p = [...s.melhorias]; if (this.tem(u, 'Assault')) p.pop();
         const tira = p.length && a >= (p.at(-1) === 'fortificação' ? 2 : 1);
         l.push({ tipo: 'spire', x: s, dano: tira || p.length < s.melhorias.length ? 1 : 0, mata: p.length - (tira ? 1 : 0) <= 0 });
       }
       if (u.dono === 'eu') for (const m of this.marcos) if (m.aberto && m.vida > 0 && a > 0 && ver(m.h)) l.push({ tipo: 'marco', x: m, dano: a, mata: a >= m.vida });
     }
+    const desafio = this.heroi(u) ? l.filter(t => t.x.dono !== 'neutro' && t.x.peca && !t.x.spire && this.tem(t.x, 'Challenge')) : [], ha = this.heroi(u) && this.unidades.some(x => this.inimigo(x.dono, u.dono) && this.tem(x, 'Challenge') && this.dist(u.h, x.h) <= 3); if (ha) return desafio;
     const chama = l.filter(t => t.tipo === 'landmark' && this.tem(t.x, 'Engage'));
     return chama.length ? chama.map(t => ({ ...t, deve: true })) : l;
   }
 
   // ---- ataque de unidade
-  *ataca(u, t) {
+  *ataca(u, t) { this.emAtaque = true; yield* this.umAtaque(u, t); this.emAtaque = false; yield* this.invocam(); }
+  /** Leech: recupera até o dano que causou, depois do ataque e do revide. */
+  suga(u, n) { if (n > 0 && !u.fora && this.tem(u, 'Leech')) this.cura(u, n, 'Leech'); }
+  *umAtaque(u, t) {
     const x = t.x, autor = { lado: u.dono, u }, eh = `${this.onde(u)} ataca`; u.atacou = true;
     if (t.tipo === 'gate') return yield* this.atacaGate(u, x.l);
     if (t.tipo === 'marco') { x.vida = 0; this.diz(`${eh} ${this.nome(x)}: a passagem está aberta.`, { h: x.h, k: 'ataca', q: u.id, a: x.id }); return; }
     this.diz(`${eh} ${this.onde(x)}.`, { h: x.h, de: u.h, k: 'ataca', q: u.id, a: x.id });
     if (t.tipo === 'spire') {
       if (this.tem(u, 'Assault')) yield* this.tiraMelhoria(x, autor);
-      yield* this.fereSpire(x, this.ataque(u), autor); return;
+      const i = x.melhorias.indexOf('ataque');
+      if (!x.fora && i >= 0 && this.tem(u, 'Ram') && (u.dono === 'ia' || (yield* this.confirma(`Ram: tirar uma melhoria de ataque de ${this.onde(x)}?`, 'Tirar o ataque', 'Causar dano')))) return yield* this.tiraMelhoria(x, autor, i);
+      const antes = x.melhorias.length; yield* this.fereSpire(x, this.ataque(u), autor); if (x.melhorias.length < antes) this.suga(u, this.ataque(u)); return;
     }
     x.atacadaPor = u.dono;
     if (this.tem(u, 'Eager') && !this.heroi(x) && x.dono !== 'neutro') { // landmark minions não se movem
@@ -130,17 +163,20 @@ export class Combate extends Tabuleiro {
     }
     const trocas = x.trocas || 0, dano = this.reduz(x, this.ataque(u, x), u), alvoH = x.h;
     let revida = !x.revidou && !(x.dono !== 'neutro' && this.fogueira[x.dono] && this.heroi(x));
-    if (dano > 0 && this.esquiva(x, dano)) revida = false;
+    const esquivou = dano > 0 && this.esquiva(x, dano); if (esquivou) revida = false;
     else { yield* this.fere(x, dano, autor); if (dano <= 0) this.diz(`${this.nome(x)} não sofre dano.`, { h: x.h, k: 'nada', a: x.id }); }
     if (this.tem(u, 'Fury Kick')) for (const y of this.unidades.filter(y => y !== x && this.inimigo(y.dono, u.dono) && vizinhos(u.h).includes(y.h))) yield* this.fere(y, this.ataque(u, y), autor);
     if (this.tem(u, 'Splash')) yield* this.splash(u, alvoH, x, autor);
     if (revida && !x.fora && (x.trocas || 0) === trocas && !u.fora && this.dist(x.h, u.h) <= this.alcanceDe(x)) {
       let n = this.ataque(x, u); x.revidou = true;
       if (this.tem(x, 'Relentless')) { let r; n = 0; do { r = +this.rola(this.dadoSpire, `o dado do revide de ${this.nome(x)}`); n += r; } while (r === 1); }
-      if (n > 0) { this.diz(`${this.nome(x)} revida com ${n}.`, { h: u.h, de: x.h, k: 'revida', n, q: x.id, a: u.id }); if (!this.esquiva(u, n)) yield* this.fere(u, n, { lado: x.dono, u: x }); }
+      n = this.dura(u, n); if (n > 0) { this.diz(`${this.nome(x)} revida com ${n}.`, { h: u.h, de: x.h, k: 'revida', n, q: x.id, a: u.id }); if (!this.esquiva(u, n)) { yield* this.fere(u, n, { lado: x.dono, u: x }); this.suga(x, n); } }
       else if (this.tem(x, 'Relentless')) this.diz(`${this.nome(x)} revida e erra.`, { h: x.h });
     }
+    if (!esquivou) this.suga(u, dano);
   }
+  /** Tough: o revide tira no máximo 2. */
+  dura(u, n) { return this.tem(u, 'Tough') ? Math.min(2, n) : n; }
   /** Dodge: o golpe de unidade que derrotaria vira 0, e a ficha volta ao lado básico. */
   esquiva(u, n) {
     if (!this.tem(u, 'Dodge') || n < this.resistencia(u)) return false;
@@ -160,20 +196,20 @@ export class Combate extends Tabuleiro {
     let defende = false;
     if (topo) defende = (yield* this.escolhe(`${this.nome(u)} ataca o seu gate com ${n}. Quem recebe o dano?`, [{ texto: `O gate (${this.gates.eu.vida} de vida)`, v: false }, { texto: `${this.nome(topo)}, no topo da pilha (${this.resistencia(topo)} de vida)`, v: true }])).v;
     const trocas = topo?.trocas || 0;
-    if (defende) yield* this.fere(topo, n, { lado: u.dono, u }); else yield* this.fereGate(l, n);
+    if (defende) yield* this.fere(topo, n, { lado: u.dono, u }); else { yield* this.fereGate(l, n); }
     if (defende && !topo.fora && (topo.trocas || 0) === trocas && perto && !topo.revidou) {
       topo.revidou = true; const r = this.ataque(topo, u);
       if (r > 0) { this.diz(`${this.nome(topo)} revida com ${r}.`, { h: u.h, de: topo.h, k: 'revida', n: r, q: topo.id, a: u.id }); if (!this.esquiva(u, r)) yield* this.fere(u, r, { lado: 'eu', u: topo }); }
     }
     if (!u.fora) yield* this.gateRevida(u, l, perto);
-    this.confereGates();
+    this.confereGates(); this.suga(u, n);
   }
   *gateRevida(u, l, perto) {
-    const n = this.forcaDoGate(l, perto); this.diz(`O gate revida com ${n}.`, { h: u.h, de: this.gate(l), k: 'revida', n, q: 'gate:' + l, a: u.id }); yield* this.fere(u, n, { lado: l });
+    const n = this.dura(u, this.forcaDoGate(l, perto)); this.diz(`O gate revida com ${n}.`, { h: u.h, de: this.gate(l), k: 'revida', n, q: 'gate:' + l, a: u.id }); yield* this.fere(u, n, { lado: l });
   }
 
   // ---- spires
-  alvosDaSpire(s) { return this.conta(s, 'ataque') && !s.fora ? this.unidades.filter(u => u.dono === this.vez && !(this.fogueira[u.dono] && this.heroi(u)) && this.dist(s.h, u.h) <= this.alcanceDe(s) && this.podeMirar(s, u)) : []; }
+  alvosDaSpire(s) { return this.conta(s, 'ataque') && !s.fora && !this.inativa(s) ? this.unidades.filter(u => u.dono === this.vez && !(this.tem(u, 'Waterwalker') && this.hexes.get(u.h)?.t === 4) && !(this.fogueira[u.dono] && this.heroi(u)) && this.dist(s.h, u.h) <= this.alcanceDe(s) && this.podeMirar(s, u)) : []; }
   /** Prioridade da IA: supõe o maior dado possível e conta os talentos do alvo. */
   prioridadeSpire(s, alvos) {
     const n = 2 * this.conta(s, 'ataque'), nota = u => {

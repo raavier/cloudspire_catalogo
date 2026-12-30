@@ -4,6 +4,7 @@ import { $, el, poe, le } from './util.js';
 import * as O from '../online.js';
 import * as Relato from '../relato.js';
 import { NOVIDADES } from '../novidades.js';
+import * as L from './livro.js';
 
 let C, faz, versao, notaAtual = ''; export const usa = (c, f, v) => { C = c; faz = f; versao = v; };
 const VISTA = () => 'cs_novidades:' + S.login;
@@ -13,13 +14,14 @@ const porNome = n => C.pecas.find(p => p.lados[0].nome === n);
 /** Os cenários que esta versão do motor sabe jogar, na ordem da campanha. */
 export const cenarios = () => Object.entries(C.jogo).filter(([, J]) => (J.motor || 0) <= faz.motor).sort((a, b) => a[1].capitulo - b[1].capitulo);
 const lista = x => el('ul', {}, x.map(t => el('li', {}, t)));
-export const textoWave = (J, i) => { const w = J.waves[i]; return `${i + 1}: começa ${w.primeiro === 'eu' ? J.jogador : J.ia}; ${w.renda ? `${w.renda} Source e ` : ''}${w.cp} CP${w.extra ? ' e um ' + w.extra.replace('*', '★') + ' de graça' : ''}; ${J.ia}: ${w.ia.map(g => g.length > 1 ? `[${g.join(', ')}]` : g[0]).join(', ').replaceAll('*', '★')}${w.invoca ? `; invocam ${w.invoca.replace('*', '★')}` : ''}.`; };
-export function sobre(J) { return el('details', {}, el('summary', {}, 'Objetivos e regras do cenário'), el('h3', {}, 'Vencer: ao menos um'), lista(J.objetivos.map(o => o.texto)), el('h3', {}, 'Perder'), lista(J.derrota), el('h3', {}, 'Regras'), lista(J.regras), el('h3', {}, 'Dado de evento'), lista(J.evento.map((e, i) => `${i * 2 + 1}–${i * 2 + 2}: ${e.texto}`)), el('h3', {}, 'Waves'), lista(J.waves.map((_, i) => textoWave(J, i)))); }
+export const textoWave = (J, i) => { const w = J.waves[i]; return `${i + 1}: começa ${w.primeiro === 'eu' ? J.jogador : J.ia}; ${w.renda ? `${w.renda} Source e ` : ''}${w.cp} CP${w.extra ? ' e um ' + w.extra.replace('*', '★') + ' de graça' : ''}; ${w.compra ? `${J.ia} compram ${w.compra.length > 1 ? 'um mercenário' : 'um earthscape'}; ` : ''}${J.ia}: ${w.ia.map(g => g.length > 1 ? `[${g.join(', ')}]` : g[0]).join(', ').replaceAll('*', '★').replace('Merc', 'o mercenário comprado')}${w.invoca ? `; os taproots invocam ${w.invoca.replace('*', '★')}` : ''}.`; };
+export function sobre(J) { return el('details', {}, el('summary', {}, 'Objetivos e regras do cenário'), L.botoes(J), el('h3', {}, 'Vencer: ao menos um'), lista(J.objetivos.map(o => o.texto)), el('h3', {}, 'Perder'), lista(J.derrota), el('h3', {}, 'Regras'), lista(J.regras), el('h3', {}, 'Dado de evento'), lista(J.evento.map((e, i) => `${i * 2 + 1}–${i * 2 + 2}: ${e.texto}`)), el('h3', {}, 'Waves'), lista(J.waves.map((_, i) => textoWave(J, i)))); }
 
 // `cs_melhor` é dos apps até a versão 10, que só guardavam o melhor resultado do Ignition.
 const melhor = (l, k) => l.filter(d => d.cenario === k && d.fim?.venceu).reduce((m, d) => Math.max(m, d.fim.renown), k === 'ignition' ? le('cs_melhor:' + S.login)?.renown || 0 : 0);
 /** O renown do melhor resultado em um cenário, que o capítulo seguinte usa. */
 export const renownDe = k => melhor(O.noAparelho(), k);
+const heranca = J => J.herda.texto.replace('#', renownDe(J.herda.cenario) || 1);
 function andamento(d, principal) {
   return el('div', { class: 'partida' }, el('div', {}, el('b', {}, nomeCenario(d.cenario)), el('small', {}, `Wave ${Math.max(1, d.wave)} de ${C.jogo[d.cenario]?.waves.length || '?'} · ${d.respostas.length} escolhas · ${quando(d.ts)}`)),
     el('button', { class: principal ? 'pri' : null, onclick: () => faz.abre(d) }, 'Continuar'), el('button', { class: 'leve', 'aria-label': 'Abandonar esta partida', title: 'Abandonar', onclick: () => { if (confirm('Abandonar esta partida? Ela sai da lista e não conta nas estatísticas.')) { O.salva({ ...d, estado: 'encerrada', ts: Date.now() }); pinta(); } } }, '✕'));
@@ -28,8 +30,8 @@ const terminada = d => el('div', { class: 'partida' }, el('div', {}, el('b', {},
 function cartao([k, J], l, principal) {
   const h = porNome(J.heroi?.nome || J.capa), i = porNome(J.heroi_ia.nome), m = melhor(l, k), jogou = l.some(d => d.cenario === k && d.estado === 'fim');
   return el('section', { class: 'cenario' }, el('div', { class: 'duelo' }, imagem(h.lados[0].img, 'm', { class: 'eu', alt: h.lados[0].nome }), el('div', {}, el('p', { class: 'olho' }, `Capítulo ${J.capitulo} · ${J.waves.length} waves`), el('h2', {}, J.nome), el('p', { class: 'peq' }, `${J.jogador} contra ${J.ia}`)), imagem(i.lados[0].img, 'm', { class: 'ia', alt: i.lados[0].nome })),
-    el('p', {}, J.resumo), m > 0 ? el('p', { class: 'certa' }, `Vencido. Seu melhor: ${m} de ${J.objetivos.length} de renown.`) : jogou && el('p', { class: 'peq' }, 'Ainda sem vitória.'), J.herda && el('p', { class: 'peq' }, J.herda.texto.replace('#', renownDe(J.herda.cenario) || 1)),
-    el('button', { class: principal ? 'pri op' : 'op', onclick: () => faz.nova(k) }, 'Começar'), sobre(J));
+    el('p', {}, J.resumo), m > 0 ? el('p', { class: 'certa' }, `Vencido. Seu melhor: ${m} de ${J.objetivos.length} de renown.`) : jogou && el('p', { class: 'peq' }, 'Ainda sem vitória.'), J.herda && el('p', { class: 'peq' }, heranca(J)),
+    el('button', { class: principal ? 'pri op' : 'op', onclick: () => L.historia(J, { comeca: () => faz.nova(k), nota: J.herda && heranca(J) }) }, 'Começar'), sobre(J));
 }
 const SITUACAO = { conta: 'Guardadas na sua conta: dá para continuar em outro aparelho.', enviando: 'Enviando para a sua conta…', aparelho: 'Por enquanto, guardadas só neste aparelho. O envio para a conta é tentado de novo sozinho.' };
 export const situacao = s => SITUACAO[s] || '';

@@ -21,7 +21,9 @@ export function muda(p) {
 export function evolui(p, d, x) {
   if (!viva(p)) return null;
   if (p.lados[0].nome === 'Elfinkaze') return 'Não evolui. Não vem na pilha: sai das torres com o talento Elfin.';
-  if (d === 'ia') return p.tipo === 'hero' ? 'Cada inimigo que ele derrota dá +1 de ataque, sem limite.' : 'Neste cenário não evolui: entra no lado que a wave manda.';
+  if (d === 'ia' && p.tipo === 'hero') return p.lados[0].nome !== P.cen.heroi_ia.nome ? 'Cada inimigo que derrota dá +1 de ataque, até a capacidade.' : P.cen.heroi_ia.nivel === 'alterna' ? 'Cada inimigo que derrota dá uma melhoria, alternando alcance e ataque, sem limite.' : 'Cada inimigo que ele derrota dá +1 de ataque, sem limite.';
+  if (d === 'ia' && (x?.lado || 0) === 0 && p.lados[0].talentos?.some(t => t.nome === 'Summon')) return 'Com exatamente 1 de vida, vira a ficha e chama a unidade da wave para cima dele. Um golpe que o derrube de uma vez evita isso.';
+  if (d === 'ia') return 'Neste cenário não evolui: entra no lado que a wave manda.';
   if (d !== 'eu') return null;
   if (!p.lados[1]) return 'Não evolui: só tem este lado.';
   if (p.tipo === 'hero') {
@@ -74,8 +76,8 @@ const lista = (p, ia) => {
 };
 /** A ficha com os dois lados, lado a lado. */
 export function lados(p, d) {
-  const f = p.lados[0], fora = P.noBarracks(p.id), q = p.qtd - fora, custo = f.custo?.cp ? `${f.custo.cp} CP` : f.custo?.source ? `${f.custo.source} Source` : null, w = d === 'ia' ? P.cen.waves.flatMap((w, i) => w.ia.flat().some(n => n.replace('*', '') === f.nome) ? [i + 1] : []) : [];
-  return el('div', { class: 'uni cf ' + d }, el('header', {}, el('div', {}, el('h3', {}, f.nome), el('small', {}, [p.tipo === 'hero' ? 'herói' : p.tipo === 'spire' ? 'torre' : 'minion', d === 'eu' && p.tipo === 'minion' && custo, w.length && `wave${w.length > 1 ? 's' : ''} ${w.join(', ')}`, q > 0 && `${q} em jogo ou na pilha`].filter(Boolean).join(' · ')))),
+  const f = p.lados[0], fora = P.noBarracks(p.id), q = p.qtd - fora, custo = f.custo?.cp ? `${f.custo.cp} CP` : f.custo?.source ? `${f.custo.source} Source` : null, w = d === 'ia' ? P.cen.waves.flatMap((w, i) => [...w.ia.flat(), w.invoca || ''].some(n => n.replace('*', '') === f.nome) ? [i + 1] : []) : [];
+  return el('div', { class: 'uni cf ' + d }, el('header', {}, el('div', {}, el('h3', {}, f.nome), el('small', {}, [p.tipo === 'hero' ? 'herói' : p.tipo === 'spire' ? 'torre' : 'minion', d === 'eu' && (p.tipo === 'minion' || !P.cen.heroi && f.nome !== P.cen.heroi_inicial) && custo, w.length && `wave${w.length > 1 ? 's' : ''} ${w.join(', ')}`, q > 0 && `${q} em jogo ou na pilha`].filter(Boolean).join(' · ')))),
     el('div', { class: 'faces' }, p.lados.map((_, i) => face(p, i))), viva(p) && el('p', { class: 'evolui' }, icone('estrela'), el('span', {}, evolui(p, d))), regras(p, d), lista(p, d === 'ia'));
 }
 /** Dentro do tabuleiro: quem o avanço promove ou libera, com a ficha de antes e a de depois. */
@@ -88,9 +90,9 @@ export function efeito(d, e, a, clica) {
 // ---- listas
 /** Quem pode aparecer neste cenário: [podem, não podem]. */
 function elenco(d) {
-  const J = P.cen, todas = P.dados.pecas.filter(p => p.conjunto === dono(d) && viva(p)), n = new Set(d === 'eu' ? [J.heroi.nome] : [J.heroi_ia.nome, ...J.waves.flatMap(w => w.ia.flat()), ...J.evento.map(e => e.unidade || '')].map(x => x.replace('*', '')));
+  const J = P.cen, todas = P.dados.pecas.filter(p => p.conjunto === dono(d) && viva(p)), n = new Set(d === 'eu' ? J.heroi ? [J.heroi.nome] : todas.filter(p => p.tipo === 'hero' && !J.fora.includes(p.lados[0].nome)).map(p => p.lados[0].nome) : [J.heroi_ia.nome, ...J.waves.flatMap(w => [...w.ia.flat(), w.invoca || '']), ...J.evento.map(e => e.unidade || '')].map(x => x.replace('*', '')));
   if (d === 'ia' && Object.values(J.spires).some(x => P.pecaFaccao(x.nome).lados.some(l => l.talentos?.some(t => t.nome === '# Elfin')))) n.add('Elfinkaze');
-  const vem = p => n.has(p.lados[0].nome) || d === 'eu' && p.tipo === 'minion', soltas = d === 'eu' ? [...new Set([...tudo(P).filter(x => x.dono === 'eu').flatMap(x => [x, ...x.grupo || []]).map(x => x.peca), ...P.meus])].map(id => P.peca(id)).filter(p => p.conjunto !== dono(d) && /minion/.test(p.tipo)) : [];
+  const vem = p => n.has(p.lados[0].nome) || d === 'eu' && p.tipo === 'minion', soltas = d === 'eu' || !J.heroi ? [...new Set([...tudo(P).filter(x => x.dono === d).flatMap(x => [x, ...x.grupo || []]).map(x => x.peca), ...d === 'eu' ? P.meus : []])].map(id => P.peca(id)).filter(p => p.conjunto !== dono(d) && /minion|hero/.test(p.tipo)) : [];
   const ordem = l => l.sort((a, b) => (b.tipo === 'hero') - (a.tipo === 'hero')); return [[...ordem(todas.filter(vem)), ...soltas], todas.filter(p => !vem(p))];
 }
 /** As torres de um lado: as da facção e, das suas, também as compradas no Market. */
@@ -106,6 +108,7 @@ export function todas(d) {
 export const botao = d => el('button', { class: 'tabu-b', onclick: () => abre(todas(d)) }, icone('vida'), el('b', {}, 'Unidades'));
 /** As waves do cenário, com o rosto de quem vem. */
 export function waves() {
+  const cara = n => { if (n === 'Merc') return el('span', { class: 'cara' }, el('span', { class: 'rosto brasao ia' }, '?'), el('small', {}, 'mercenário')); const p = P.pecaFaccao(n.replace('*', '')), l = n.endsWith('*') ? 1 : 0; return el('button', { class: 'cara', 'data-p': `${p.id}:${l}`, onclick: () => abre(lados(p, 'ia')) }, rosto(p.lados[l].img, { classe: 'ia' }), el('small', {}, n.replace('*', '★'))); };
   return P.cen.waves.map((w, i) => el('div', { class: 'wv' + (i + 1 < P.wave ? ' foi' : i + 1 === P.wave ? ' agora' : '') }, el('p', {}, el('b', {}, `Wave ${i + 1}`), ` começa ${w.primeiro === 'eu' ? P.cen.jogador : P.cen.ia} · você tem ${w.cp} CP${w.extra ? ` e um ${w.extra.replace('*', '★')} de graça` : ''}`),
-    el('div', { class: 'grupos' }, w.ia.map(g => el('div', { class: 'grupo' + (g.length > 1 ? ' junto' : ''), title: g.length > 1 ? 'Grupo: só o primeiro luta; os outros assumem quando ele cai' : null }, g.map(n => { const p = P.pecaFaccao(n.replace('*', '')), l = n.endsWith('*') ? 1 : 0; return el('button', { class: 'cara', 'data-p': `${p.id}:${l}`, onclick: () => abre(lados(p, 'ia')) }, rosto(p.lados[l].img, { classe: 'ia' }), el('small', {}, n.replace('*', '★'))); }))))));
+    el('div', { class: 'grupos' }, w.ia.map(g => el('div', { class: 'grupo' + (g.length > 1 ? ' junto' : ''), title: g.length > 1 ? 'Grupo: só o primeiro luta; os outros assumem quando ele cai' : null }, g.map(cara))), w.invoca && el('div', { class: 'grupo chama', title: 'Quem os taproots chamam nesta wave' }, el('small', {}, 'Summon:'), cara(w.invoca)))));
 }

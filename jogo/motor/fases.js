@@ -19,9 +19,22 @@ export class Fases extends Movimento {
   }
   *mercado(w) {
     if (w > 0) { this.descarteMercado.push(...this.oferta); this.oferta = []; }
-    this.viraMercado(); let vezes = 1 + this.avancou('Gateport', 1), troca = this.avancou('Gateport', 2), terra = false;
+    this.viraMercado(); const x = this.cen.waves[w]; if (x.compra && x.primeiro === 'ia') yield* this.compraIA(x.compra); yield* this.minhaCompra(); if (x.compra && x.primeiro !== 'ia') yield* this.compraIA(x.compra);
+  }
+  /** A IA compra o mais caro do primeiro tipo que houver. O earthscape sai do jogo, e o mercenário entra no deployment stack desta wave. */
+  *compraIA(ordem) {
+    this.terraVendida = false; this.mercIA = null;
+    for (const t of ordem) {
+      if (t === 'terra') { const e = this.baralhoTerras.at(-1); if (!e) continue; this.trava('o próximo earthscape à venda'); this.baralhoTerras.pop(); this.terraVendida = true; this.diz(`Os ${this.cen.ia} compram o earthscape ${this.terra(e).numero}, sem colocar no mapa. Nesta wave não há outro à venda.`); return; }
+      const l = this.oferta.filter(id => this.peca(id).tipo === t), m = Math.max(...l.map(id => this.custo(id))), o = yield* this.escolhe(`Os ${this.cen.ia} compram um mercenário. Qual?`, l.filter(id => this.custo(id) === m).map(id => ({ texto: `${this.peca(id).lados[0].nome}, ${m} Source`, peca: id }))); if (!o) continue;
+      this.oferta.splice(this.oferta.indexOf(o.peca), 1); this.mercIA = o.peca; this.diz(`Os ${this.cen.ia} compram ${this.peca(o.peca).lados[0].nome}.`, { forte: 1 }); this.viraMercado(); return;
+    }
+    this.diz(`Os ${this.cen.ia} não acham o que comprar.`);
+  }
+  *minhaCompra() {
+    let vezes = 1 + this.avancou('Gateport', 1), troca = this.avancou('Gateport', 2), terra = this.terraVendida; this.terraVendida = false;
     while (vezes > 0) {
-      const ops = this.oferta.filter(id => this.custo(id) <= this.source && !(this.peca(id).tipo === 'hero')).map(id => ({ texto: `${this.peca(id).lados[0].nome}, ${this.custo(id)} Source`, peca: id }));
+      const ops = this.oferta.filter(id => this.custo(id) <= this.source && !(this.cen.heroi && this.peca(id).tipo === 'hero')).map(id => ({ texto: `${this.peca(id).lados[0].nome}, ${this.custo(id)} Source`, peca: id }));
       const t = this.baralhoTerras.at(-1); if (t && !terra && this.source >= 2) ops.push({ texto: `Earthscape ${this.terra(t).numero}, 2 Source`, terra: t });
       if (!ops.length) { this.diz(this.source ? 'Nada no market cabe no seu Source.' : 'Sem Source para comprar no market.'); return; }
       if (troca) ops.push({ texto: 'Trocar todas as ofertas', troca: true });
@@ -74,7 +87,7 @@ export class Fases extends Movimento {
       const m = this.peca(peca).lados[lado].melhorias, p = permuta(MELHORIAS.flatMap(t => Array(m[t] || 0).fill(t)));
       pilha = (yield* this.escolhe('Em que ordem ficam as melhorias, de cima para baixo? A de baixo sai primeiro.', p.map(l => ({ texto: l.join(', '), pilha: l })))).pilha;
     }
-    const s = { id: ++this.contador, spire: true, peca, lado, dono, h, melhorias: [...pilha], usou: {} }; this.spires.push(s); this.diz(`${this.onde(s)} foi construída.`, { h, eu: dono === 'eu', k: 'obra', a: s.id }); return s;
+    const s = { id: ++this.contador, spire: true, peca, lado, dono, h, melhorias: [...pilha], usou: {} }; this.spires.push(s); this.diz(`${this.onde(s)} foi construída.`, { h, eu: dono === 'eu', k: 'obra', a: s.id }); if (dono === 'eu' && this.posto.includes(h)) yield* this.escolheMarca('ia'); return s;
   }
   custoMelhoria(s, m) { return m === 'fortificação' ? 2 : s.melhorias.length + 1; }
   melhoraveis() { return this.minhasSpires().filter(s => s.melhorias.length < this.capacidade(s) && this.source >= Math.min(2, s.melhorias.length + 1)); }
@@ -169,8 +182,16 @@ export class Fases extends Movimento {
     return this.temReliquia('Beginner') || this.movimento(n) >= this.movimento(base);
   }
   *preparo(w) {
-    const x = this.cen.waves[w]; let cp = x.cp, heroi = this.casa, extra = x.extra, fechado = false; const fila = this.fila.eu, mercs = () => this.meus.filter(id => /minion/.test(this.peca(id).tipo)); this.cp = cp;
+    const x = this.cen.waves[w]; let cp = x.cp, extra = x.extra, fechado = false; const fila = this.fila.eu, mercs = () => this.meus.filter(id => /minion/.test(this.peca(id).tipo)); this.cp = cp;
     const faccao = this.dados.pecas.filter(p => p.conjunto === this.cen.jogador && p.tipo === 'minion'), ladoDe = p => { const av = this.promovido(p.id); return av && this.avancou(...av) ? 1 : 0; }, custoMerc = id => this.peca(id).tipo === 'landmark minion' ? 2 : 0;
+    // Heróis: os que voltaram à fortaleza entram de graça; os da facção pagam CP; mercenários, não. Na wave 1 só o inicial; depois, até 2 em jogo.
+    const emJogo = () => [...this.unidades, ...fila, ...this.portal].filter(u => u.dono === 'eu' && this.heroi(u)), herois = () => {
+      const l = this.casas.map(u => ({ u, peca: u.peca, lado: u.lado, custo: 0 })); if (this.cen.heroi) return l; if (emJogo().length >= (w ? 2 : 1)) return [];
+      const usada = id => this.mortos.includes(id) || [...emJogo(), ...this.casas].some(u => u.peca === id);
+      for (const p of this.dados.pecas) if (p.conjunto === this.cen.jogador && p.tipo === 'hero' && !this.cen.fora.includes(p.lados[0].nome) && !usada(p.id) && (w || p.lados[0].nome === this.cen.heroi_inicial)) l.push({ peca: p.id, lado: 0, custo: p.lados[0].custo.cp || 0 });
+      if (w) for (const id of this.meus) if (this.peca(id).tipo === 'hero') l.push({ peca: id, lado: 0, custo: 0, merc: true });
+      return l;
+    };
     for (;;) {
       this.cp = cp; const ult = fila.at(-1), ops = [], base = ult && (ult.grupo.at(-1) || ult);
       const cabeEmbaixo = n => !!ult && this.podeEmbaixo(n, base, ult);
@@ -190,14 +211,14 @@ export class Fases extends Movimento {
         if (c <= cp) poe(p.id, lado, c);
       }
       for (const id of mercs()) poe(id, 0, custoMerc(id), () => this.meus.splice(this.meus.indexOf(id), 1));
-      if (heroi && !presa) ops.push({ texto: `${this.nome(heroi)}, de graça`, heroi: true, peca: heroi.peca, lado: heroi.lado });
+      if (!presa) for (const h of herois()) ops.push({ texto: `${this.nome(h)}, ${h.custo ? h.custo + ' CP' : 'de graça'}`, heroi: h, peca: h.peca, lado: h.lado, custo: h.custo });
       const validas = ops.filter(o => !o.custo || o.custo <= cp);
       if (!validas.length) break;
       if (!presa) validas.push({ texto: fila.length ? 'Pilha pronta' : 'Não mandar ninguém', passa: true });
       const o = yield* this.escolhe(`Fase Prep: ${cp} CP. Quem entra no deployment stack?`, validas, { sempre: true });
       if (o.passa) break;
       if (o.heroi) {
-        fechado = fila.length > 0; heroi.h = this.gate('eu'); fila.push(heroi); this.casa = heroi = null;
+        fechado = fila.some(u => !this.heroi(u)); const h = o.heroi, u = h.u || this.novo(h.peca, 0, 'eu'); cp -= h.custo; if (h.merc) this.meus.splice(this.meus.indexOf(h.peca), 1); u.h = this.gate('eu'); fila.push(u); this.casas = this.casas.filter(c => c !== u);
         const eq = this.meus.filter(id => this.peca(id).tipo === 'equipment');
         if (eq.length && !fila.at(-1).equip) { const e = yield* this.escolhe('Levar um equipamento?', [...eq.map(id => ({ texto: this.peca(id).lados[0].nome, peca: id })), { texto: 'Nenhum', passa: true }]); if (e.peca) { fila.at(-1).equip = e.peca; this.meus.splice(this.meus.indexOf(e.peca), 1); } }
         continue;
@@ -216,14 +237,14 @@ export class Fases extends Movimento {
   temReliquia(inicio) { const id = [...this.minhasReliquias, ...this.ativasReliquias].find(id => this.carta(id).nome.startsWith(inicio)); return id && this.carta(id); }
   preparoIA(w) {
     const usados = new Map(), faz = nomes => {
-      const l = [];
+      const l = []; if (nomes[0] === 'Merc') { if (this.mercIA) this.fila.ia.push(this.novo(this.mercIA, 0, 'ia')); const u = this.fila.ia.at(-1); if (this.mercIA && this.tem(u, 'Assist')) u.melhorias.push('ataque'); this.mercIA = null; return; }
       for (const n of nomes) {
         if (n.replace('*', '') === this.cen.heroi_ia.nome) { if (!this.darb.fora) { this.darb.h = this.gate('ia'); return this.fila.ia.push(this.darb); } continue; }
         const p = this.pecaFaccao(n.replace('*', '')), u = usados.get(p.id) || 0; if (this.noBarracks(p.id) - u <= 0) continue; usados.set(p.id, u + 1); l.push({ peca: p.id, lado: n.endsWith('*') ? 1 : 0, melhorias: [] });
       }
       if (l.length) { this.fila.ia.push(this.novo(l[0].peca, l[0].lado, 'ia', { grupo: l.slice(1) })); usados.clear(); }
     };
-    this.cen.waves[w].ia.forEach(faz); if (this.reforco) faz([this.reforco]); this.reforco = null;
+    this.cen.waves[w].ia.forEach(faz); if (this.reforco) faz([this.reforco]); this.reforco = null; for (const u of this.casasIA.splice(0)) { u.h = this.gate('ia'); this.fila.ia.push(u); }
     this.diz(`Deployment stack dos ${this.cen.ia}: ${this.textoFila('ia')}.`);
   }
 }

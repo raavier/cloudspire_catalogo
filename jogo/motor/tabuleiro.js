@@ -20,12 +20,15 @@ export class Tabuleiro extends Nucleo {
   heroi(u) { return this.peca(u.peca).tipo === 'hero'; }
   ataque(u, contra) {
     if (this.tem(u, 'Fair Fight')) return contra?.melhorias && !contra.spire && !this.tem(contra, 'Fair Fight') ? this.ataque(contra) : 0;
-    const a = this.face(u).ataque; return a == null ? 0 : a + this.conta(u, 'ataque');
+    const a = this.face(u).ataque; return a == null ? 0 : a + this.conta(u, 'ataque') + (contra?.dono === 'neutro' && this.tem(u, 'Hunter') ? 1 : 0);
   }
   movimento(u) { return this.face(u).movimento ?? u.roost ?? 0; }
   terreno(u) { return Math.max(0, TERRENO.indexOf(this.face(u).terreno)); }
   /** Até onde a ficha ataca, em hexes. */
-  alcanceDe(x) { return x.spire ? 1 + this.conta(x, 'alcance') : this.tem(x, '# Range') ? this.talento(x, '# Range').valor + this.conta(x, 'alcance') : 1; }
+  alcanceDe(x) { return x.spire ? 1 + this.conta(x, 'alcance') : this.tem(x, '# Range') ? this.talento(x, '# Range').valor + this.conta(x, 'alcance') + (this.sobreSpire(x) ? 1 : 0) : 1; }
+  /** Spire Shot: o herói em cima de uma spire do lado dele. Enquanto isso, ela não atira. */
+  sobreSpire(u) { return this.tem(u, 'Spire Shot') && !!this.spireEm(u.h); }
+  inativa(s) { return this.unidades.some(u => u.h === s.h && !u.poleiro); }
   resistencia(u) { return u.vida + this.conta(u, 'fortificação'); }
   capacidade(x) { return this.face(x).capacidade ?? 0; }
 
@@ -49,11 +52,16 @@ export class Tabuleiro extends Nucleo {
     return h => d.get(h) ?? 1 + Math.min(Infinity, ...vizinhos(h).map(v => d.get(v) ?? Infinity));
   }
   marcaDe(u) {
+    const s = this.marca[u.dono] && this.spires.find(s => s.id === this.marca[u.dono]); if (s) return s.h;
     if (u.dono === 'eu') return this.gate('ia');
     const k = this.heroi(u) && this.unidades.find(x => x.dono === 'eu' && this.nomeBase(x) === this.cen.heroi_ia.marca);
     if (k && this.ateMarca(u, k.h)(u.h) < Infinity) return k.h;
     return this.gate('eu');
   }
+  /** Distância de um hex ao gate de um lado, por caminho. É como se mede a marca "mais distante". */
+  distMarca(l, h) { const d = alcance(h, x => this.hexes.get(x)?.t === 0 && !this.spireEm(x) && !this.marcoEm(x)); return 1 + Math.min(Infinity, ...vizinhos(this.gate(l)).map(v => d.get(v) ?? Infinity)); }
+  /** O herói da IA que o cenário descreve: Darb ou Dywen. */
+  chefe(u) { return u.dono === 'ia' && this.nomeBase(u) === this.cen.heroi_ia.nome; }
   nomeBase(x) { return this.peca(x.peca).lados[0].nome; }
 
   /** Grupos de hexes (ilhas e earthscapes que estendem o mapa) em que `eu` tem influência. */
@@ -70,7 +78,7 @@ export class Tabuleiro extends Nucleo {
   noBarracks(id) {
     let n = this.peca(id).qtd;
     const tira = x => { if (x.peca === id) n--; for (const g of x.grupo || []) if (g.peca === id) n--; };
-    [...this.unidades, ...this.spires, ...this.fila.eu, ...this.fila.ia].forEach(tira);
+    [...this.unidades, ...this.spires, ...this.fila.eu, ...this.fila.ia].forEach(tira); for (const p of [...this.capturados.eu, ...this.capturados.ia]) if (p === id) n--;
     return n;
   }
   get teto() { return this.avancou('Source Drill', 3) ? 30 : 20; }

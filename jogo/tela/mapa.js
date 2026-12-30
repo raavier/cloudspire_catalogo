@@ -22,11 +22,14 @@ function fundo() {
   const corta = (id, hs, e) => sv('g', {}, sv('clipPath', { id }, hs.map(h => sv('polygon', { points: HEX, transform: em(h) + ' scale(1.01)' }))), sv('g', { 'clip-path': `url(#${id})` }, e));
   for (const i of J.ilhas) { const f = C.ilhas.find(x => x.numero === i.n); l.push(corta('ci' + i.n, hexesDaIlha(f, i.c, i.r, i.giro).map(x => x[0]), img(f.img, 'm', { x: -4 * R, y: -4 * H, width: 8 * R, height: 8 * H, preserveAspectRatio: 'none', transform: `translate(${i.c * 1.5 * R} ${i.r * H}) rotate(${i.giro * 60})` }))); }
   for (const t of P.camadas) { const p = t.hexes.map(xy), x = p.reduce((s, a) => s + a[0], 0) / 3, y = p.reduce((s, a) => s + a[1], 0) / 3, q = p[t.giro]; l.push(corta('ct' + t.terra, t.hexes, img(P.terra(t.terra).img, 'm', { width: 1366, height: 1400, transform: `translate(${x} ${y}) rotate(${Math.atan2(q[1] - y, q[0] - x) * 180 / Math.PI + 90}) scale(${R / 343}) translate(-685 -793)` }))); }
+  for (const h of P.posto) l.push(hexagono(h, 'posto'));
   return l;
 }
 
 // ---- fichas
 const selo = (x, y, c, n, t, e = 2.7) => sv('g', { class: 'selo-m ' + c, transform: `translate(${x} ${y})` }, sv('path', { d: TRACO[n], transform: `scale(${e})` }), sv('text', { y: n === 'vida' ? -2 : 1 }, String(t)));
+/** Uma pesquisa, no hex ou com quem a carrega. */
+const papel = (x, y, n) => sv('g', { class: 'papel', transform: `translate(${x} ${y})` }, sv('circle', { r: 27 }), sv('path', { d: TRACO.pesquisa, transform: 'scale(2)', 'fill-rule': 'evenodd' }), sv('title', {}, `Pesquisa ${n}`));
 const RF = 64;
 function corpo(x, o) {
   const f = P.face(x), r = o.r, l = [sv('circle', { r: r + 5, class: 'aro' }), img(f.img, 'p', { x: -r, y: -r, width: 2 * r, height: 2 * r, 'clip-path': `url(#r${r})` })];
@@ -34,6 +37,7 @@ function corpo(x, o) {
     const n = x.melhorias.length, p = Math.min(37, 330 / n);
     x.melhorias.forEach((m, i) => { const a = (90 + ((n - 1) / 2 - i) * p) * Math.PI / 180, d = r + 6; l.push(sv('g', { class: `mel ${m}${i === n - 1 ? ' cai' : ''}`, transform: `translate(${(Math.cos(a) * d).toFixed(1)} ${(Math.sin(a) * d).toFixed(1)})` }, sv('circle', { r: 19 }), sv('path', { d: TRACO[m], transform: 'scale(1.25)' }))); });
   } else if (x.vida != null) { l.push(selo(-r * .74, r * .72, 'vida', 'vida', P.resistencia(x))); if (f.ataque != null) l.push(sv('g', { class: 'selo-m ataque', transform: `translate(${r * .76} ${r * .7})` }, sv('circle', { r: 24 }), sv('text', { y: 1 }, String(P.ataque(x))))); }
+  if (x.item) l.push(papel(r * .74, -r * .74, x.item));
   if (o.mais) l.push(sv('g', { class: 'selo-m mais', transform: `translate(${r * .76} ${-r * .7})` }, sv('circle', { r: 22 }), sv('text', { y: 1 }, '+' + o.mais))); return l;
 }
 function por(vivos, id, h, classe, assina, faz, desl = [0, 0]) {
@@ -42,10 +46,11 @@ function por(vivos, id, h, classe, assina, faz, desl = [0, 0]) {
   if (n.assina !== assina) { n.assina = assina; n.g.replaceChildren(sv('g', { class: 'corpo' }, faz())); }
 }
 function fichas() {
-  const vivos = new Set(), poe = (x, h, o = {}) => { const mais = (x.grupo?.length || 0) + (o.mais || 0), r = o.r || RF; por(vivos, x.id, h, `ficha-m ${x.dono} ${o.classe || ''}`, [x.peca, x.lado, x.vida, x.melhorias, P.face(x).ataque, mais, r].join(), () => corpo(x, { r, mais }), o.d); };
+  const vivos = new Set(), poe = (x, h, o = {}) => { const mais = (x.grupo?.length || 0) + (o.mais || 0), r = o.r || RF; por(vivos, x.id, h, `ficha-m ${x.dono} ${o.classe || ''}`, [x.peca, x.lado, x.vida, x.melhorias, P.face(x).ataque, mais, r, x.item].join(), () => corpo(x, { r, mais }), o.d); };
   for (const m of E.marcos) if (m.aberto || m.visto) poe(m, m.h, { classe: m.aberto ? '' : 'visto' }); else por(vivos, m.id, m.h, 'ficha-m neutro', 'fechado', () => [sv('circle', { r: 56, class: 'fechado' }), sv('text', { y: 2, class: 'duvida' }, '?')]);
   for (const s of E.spires) poe(s, s.h);
-  for (const u of E.unidades) if (u.h) poe(u, u.h, u.poleiro ? { r: 36, d: [-54, -50] } : {});
+  for (const u of E.unidades) if (u.h) poe(u, u.h, u.poleiro ? { r: 36, d: [-54, -50] } : E.spires.some(s => s.h === u.h) ? { r: 36, d: [54, -50] } : {});
+  for (const i of E.itens) por(vivos, 'item' + i.n, i.h, 'item-m', 'p', () => papel(0, 0, i.n), [58, -52]);
   for (const d of ['eu', 'ia']) { const t = E.fila[d][0]; if (t) poe(t, P.gate(d), { mais: E.fila[d].slice(1).reduce((s, u) => s + 1 + u.grupo.length, 0) }); por(vivos, 'gate' + d, P.gate(d), 'gate-m ' + d, 'g' + E.gates[d].vida, () => selo(0, (d === 'eu' ? 1 : -1) * H * 1.12, 'gate', 'vida', E.gates[d].vida, 3.6)); }
   for (const [id, n] of nos) if (!vivos.has(id)) { nos.delete(id); n.g.classList.add('sai'); setTimeout(() => n.g.remove(), 450); }
 }

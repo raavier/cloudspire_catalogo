@@ -10,11 +10,12 @@ import * as K from './tela/cartao.js';
 import * as T from './tela/tabuleiro.js';
 import * as U from './tela/unidades.js';
 import * as I from './tela/inicio.js';
+import * as L from './tela/livro.js';
 import * as O from './online.js';
 import * as Relato from './relato.js';
 
 const RITMO = 'cs_ritmo', AVISO = 'cs_aviso', VERSAO = new URL(import.meta.url).searchParams.get('v') || '';
-let C, P, E, D = null, revendo = false, tecla = null, foco = null, filme = null, ultimo = null, pendente = null, abertas = new Set(localStorage.getItem('cs_ritmo') === 'direto' ? ['novas'] : []);
+let C, P, E, D = null, revendo = false, tecla = null, foco = null, filme = null, ultimo = null, pendente = null, abertas = new Set(localStorage.getItem('cs_ritmo') === 'direto' ? ['novas', 'obj'] : ['obj']);
 
 // ---- guardar: D é o documento da partida aberta (ver online.js)
 function guarda() { if (revendo) return; D = { ...D, config: P.config, respostas: [...P.respostas], wave: P.wave, ts: Date.now(), estado: P.fim ? 'fim' : 'jogando', fim: P.fim && { venceu: P.fim.venceu, renown: P.fim.renown, texto: P.fim.texto } }; O.salva(D); }
@@ -61,10 +62,10 @@ function tituloDa(c) {
   if (c.tipo === 'tiros') return c.dono === 'ia' ? 'As torres inimigas atiram' : 'Suas torres atiram'; if (c.tipo === 'luta' && p.k === 'ataca') return `${nomeId(c, p.q)} ataca ${nomeId(c, p.a)}`; return TITULO[c.tipo];
 }
 const gateDe = id => typeof id === 'string' && id.startsWith('gate:') ? id.slice(5) : null, nomeId = (c, id) => gateDe(id) ? (gateDe(id) === 'eu' ? 'o seu gate' : 'o gate inimigo') : P.nome(fichaDa(c, id));
-const fichaDa = (c, id) => { for (const s of [c.antes, ...c.passos.map(e => e.E)]) { const x = acha(s, id); if (x) return x; } return P.casa; };
+const fichaDa = (c, id) => { for (const s of [c.antes, ...c.passos.map(e => e.E)]) { const x = acha(s, id); if (x) return x; } return P.casas[0]; };
 const caraDe = (c, id) => { const g = gateDe(id); if (g) return el('span', { class: 'rosto brasao ' + g }, icone('gate')); const x = fichaDa(c, id); return x ? rosto(P.face(x).img, { classe: x.dono, d: { 'data-f': x.id } }) : null; };
 const dado = n => el('span', { class: 'dadinho d' + n, title: `O dado deu ${n}` }, String(n));
-const SINAIS = { dano: 'vida', morre: 'vida', tira: 'ataque', nada: 'fortificação', revida: 'ataque', nivel: 'estrela', ganho: 'source', cura: 'vida', evento: 'dado', dado: 'dado', obra: 'gate' };
+const SINAIS = { dano: 'vida', morre: 'vida', tira: 'ataque', nada: 'fortificação', revida: 'ataque', nivel: 'estrela', objetivo: 'estrela', troca: 'estrela', provoca: 'olho', ganho: 'source', cura: 'vida', evento: 'dado', dado: 'dado', obra: 'gate' };
 function linhaCena(c, e, i) {
   const a = { class: 'lc vem ' + (e.k || ''), 'data-i': i };
   if (e.k === 'anda') return el('li', a, caraDe(c, e.q), el('span', {}, el('b', {}, P.nome(fichaDa(c, e.q))), el('small', {}, `${nomeHex(e.de)} → ${nomeHex(e.h)}`)));
@@ -74,9 +75,9 @@ function linhaCena(c, e, i) {
   return el('li', { ...a, class: a.class + ' texto' }, SINAIS[e.k] && icone(SINAIS[e.k]), el('span', {}, e.t));
 }
 function painelCena() {
-  const c = filme.l[filme.i], quem = c.vez ? `Turno ${c.vez === 'eu' ? 'da ' + P.cen.jogador : 'dos ' + P.cen.ia}` : `Wave ${Math.max(1, c.passos[0].E.wave)}`, n = filme.l.length, semRevide = c.tipo === 'luta' && (gateDe(c.passos[0].a) || fichaDa(c, c.passos[0].a)?.spire), pq = semRevide ? (gateDe(c.passos[0].a) ? null : 'Torre não revida. Cada golpe tira a melhoria de baixo; sem nenhuma, ela cai.') : PORQUE[c.tipo]?.[c.dono] || (c.tipo === 'wave' && cenario().waves[c.passos[0].E.wave - 1] ? 'Wave ' + I.textoWave(P.cen, c.passos[0].E.wave - 1) : null); filme.pronta = false;
-  const darb = c.tipo === 'mov' && c.dono === 'ia' && c.passos.some(e => e.k === 'anda' && P.heroi(fichaDa(c, e.q)));
-  const cena = el('div', { id: 'cena', class: `${c.vez || ''} t-${c.tipo}` }, el('p', { class: 'olho' }, quem, el('span', {}, `${filme.i + 1} de ${n}`)), el('h2', { 'aria-live': 'polite' }, tituloDa(c)), el('ol', { class: 'rola' }, c.passos.map((e, i) => linhaCena(c, e, i))), pq && el('p', { class: 'porque' }, pq, darb && ` ${P.cen.heroi_ia.nome} vai atrás do seu herói.`),
+  const c = filme.l[filme.i], quem = c.vez ? `Turno ${c.vez === 'eu' ? 'da ' + P.cen.jogador : 'dos ' + P.cen.ia}` : `Wave ${Math.max(1, c.passos[0].E.wave)}`, n = filme.l.length, semRevide = c.tipo === 'luta' && (gateDe(c.passos[0].a) || fichaDa(c, c.passos[0].a)?.spire), pq = semRevide ? (gateDe(c.passos[0].a) ? null : 'Torre não revida. Cada golpe tira a melhoria de baixo; sem nenhuma, ela cai.') : (c.tipo === 'mov' && c.passos[0].E.marca[c.dono] ? PORQUE.posto : PORQUE[c.tipo])?.[c.dono] || (c.tipo === 'wave' && cenario().waves[c.passos[0].E.wave - 1] ? 'Wave ' + I.textoWave(P.cen, c.passos[0].E.wave - 1) : null); filme.pronta = false;
+  const darb = c.tipo === 'mov' && c.dono === 'ia' && c.passos.some(e => e.k === 'anda' && P.chefe(fichaDa(c, e.q)));
+  const cena = el('div', { id: 'cena', class: `${c.vez || ''} t-${c.tipo}` }, el('p', { class: 'olho' }, quem, el('span', {}, `${filme.i + 1} de ${n}`)), el('h2', { 'aria-live': 'polite' }, tituloDa(c)), el('ol', { class: 'rola' }, c.passos.map((e, i) => linhaCena(c, e, i))), pq && el('p', { class: 'porque' }, pq, darb && ` ${P.cen.heroi_ia.nome} vai atrás ${P.cen.heroi ? 'do seu herói' : 'da sua unidade mais próxima'}.`),
     el('div', { class: 'cont' }, el('button', { class: 'pri', id: 'segue', onclick: adiante }, 'Continuar', el('kbd', {}, 'espaço')), n - filme.i > 1 && el('button', { onclick: acabou }, 'Pular tudo'), !filme.revendo && P.podeDesfazer && botaoVolta()), seletor());
   $('#painel').classList.add('em-cena'); poe($('#quadro'), cena); $('#painel').scrollTop = 0; topo(); forcas(); poe($('#faixa'), el('b', {}, tituloDa(c)), el('span', {}, matchMedia('(hover:hover)').matches ? 'clique no mapa para continuar' : 'toque para continuar')); $('#faixa').hidden = false; $('#faixa').className = c.dono;
 }
@@ -148,7 +149,7 @@ const lembra = k => function () { if (this.open) abertas.add(k); else abertas.de
 /** Quem está em jogo e quem ainda vem, dos dois lados. */
 function forcas() {
   const barra = (n, d) => el('div', { class: 'barra ' + d, role: 'img', 'aria-label': `${n} de 10` }, Array.from({ length: 10 }, (_, i) => el('i', { class: i < n ? 'cheio' : null }))), peao = (u, c) => el('span', { class: 'peao ' + (c || ''), 'data-f': u.id, tabindex: 0, role: 'button', 'aria-label': P.nome(u), onclick: () => abreFicha(u.id) }, rosto(P.face(u).img, { classe: u.dono }), u.vida != null && el('b', {}, String(P.resistencia(u))), u.grupo?.length > 0 && el('i', {}, '+' + u.grupo.length));
-  const l = d => { const u = E.unidades.filter(u => u.dono === d), f = E.fila[d]; return el('div', { class: 'forca ' + d }, el('header', {}, el('b', {}, d === 'eu' ? P.cen.jogador : P.cen.ia), icone('gate', d), barra(E.gates[d].vida, d), el('span', { class: 'n' }, String(E.gates[d].vida))), el('div', { class: 'peoes' }, d === 'eu' && E.casa && peao(E.casa, 'casa'), u.map(x => peao(x)), f.length > 0 && el('small', {}, 'no gate:'), f.map(x => peao(x, 'espera')), !u.length && !f.length && !(d === 'eu' && E.casa) && el('small', {}, 'ninguém em jogo')), el('div', { class: 'atalhos' }, T.resumo(d), U.botao(d))); };
+  const l = d => { const u = E.unidades.filter(u => u.dono === d), f = E.fila[d]; return el('div', { class: 'forca ' + d }, el('header', {}, el('b', {}, d === 'eu' ? P.cen.jogador : P.cen.ia), icone('gate', d), barra(E.gates[d].vida, d), el('span', { class: 'n' }, String(E.gates[d].vida))), el('div', { class: 'peoes' }, d === 'eu' && E.casas.map(x => peao(x, 'casa')), u.map(x => peao(x)), f.length > 0 && el('small', {}, 'no gate:'), f.map(x => peao(x, 'espera')), !u.length && !f.length && !(d === 'eu' && E.casas.length) && el('small', {}, 'ninguém em jogo')), el('div', { class: 'atalhos' }, T.resumo(d), U.botao(d))); };
   poe($('#forcas'), l('ia'), l('eu'));
 }
 function abreFicha(id) { const x = acha(E, id); if (!x) return; if (innerWidth < 860) { folha(K.daFicha(x), null, [x.h], x); M.foca([x.h]); } else dialogo(K.daFicha(x, true)); }
@@ -157,9 +158,10 @@ function mesa() {
   const p = id => { const l = P.peca(id).lados[0]; return el('button', { class: 'ficha', 'data-p': id + ':0', onclick: () => dialogo(K.daPeca(id, 0, true)) }, rosto(l.img), el('span', {}, l.nome, l.custo?.source != null ? el('small', {}, `${l.custo.source} Source`) : '')); };
   const dobra = (k, t, ...f) => el('details', { open: abertas.has(k), ontoggle: lembra(k) }, el('summary', {}, t), f), av = P.faccao.estruturas.flatMap(e => e.avancos.filter(a => P.avancou(e.nome, a.nivel)).map(a => [e, a]));
   poe($('#mesa'),
+    dobra('obj', 'Objetivos', L.objetivos(P)),
     dobra('waves', 'Waves do cenário: quem vem', U.waves()),
     dobra('jogo', 'Torres e landmarks', el('div', { class: 'fichas' }, [...P.spires, ...P.marcos.filter(m => m.aberto)].map(f))),
-    dobra('meu', 'O que é seu', el('div', { class: 'fichas' }, P.casa && f(P.casa), P.meus.map(p)), P.terras.map(t => el('p', {}, `Earthscape ${P.terra(t).numero} por colocar.`)), [...P.minhasReliquias, ...P.ativasReliquias].map(id => el('div', { class: 'tal' }, el('b', {}, P.carta(id).nome), el('p', {}, cartaPt(id)))), av.map(([e, a]) => el('div', { class: 'tal' }, el('b', {}, `${e.nome}: ${a.nome}`), el('p', {}, rico(a.pt || a.texto)))), !P.casa && !P.meus.length && !P.terras.length && !P.minhasReliquias.length && !av.length && el('p', { class: 'peq' }, 'Nada guardado ainda.')),
+    dobra('meu', 'O que é seu', el('div', { class: 'fichas' }, P.casas.map(f), P.meus.map(p)), P.terras.map(t => el('p', {}, `Earthscape ${P.terra(t).numero} por colocar.`)), [...P.minhasReliquias, ...P.ativasReliquias].map(id => el('div', { class: 'tal' }, el('b', {}, P.carta(id).nome), el('p', {}, cartaPt(id)))), av.map(([e, a]) => el('div', { class: 'tal' }, el('b', {}, `${e.nome}: ${a.nome}`), el('p', {}, rico(a.pt || a.texto)))), !P.casas.length && !P.meus.length && !P.terras.length && !P.minhasReliquias.length && !av.length && el('p', { class: 'peq' }, 'Nada guardado ainda.')),
     dobra('loja', 'Market', el('div', { class: 'fichas' }, P.oferta.map(p)), P.baralhoTerras.length ? el('p', { class: 'peq' }, `Earthscape à venda: ${P.terra(P.baralhoTerras.at(-1)).numero}, por 2 Source.`) : null),
     Object.assign(I.sobre(P.cen), { open: abertas.has('cen'), ontoggle: lembra('cen') }), dobra('log', 'Diário completo', el('ol', { class: 'diario' }, doNovo(P.log).map(linha))), dobra('ritmo', 'Ritmo do jogo', seletor(), caixaAviso()), O.naConta() && el('button', { class: 'op', id: 'bRelataJ', onclick: relata }, 'Relatar, sugerir ou elogiar'));
 }
