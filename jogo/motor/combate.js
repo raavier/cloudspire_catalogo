@@ -50,14 +50,16 @@ export class Combate extends Tabuleiro {
     this.diz(`${nome} é derrotad${/minion/.test(tipo) || this.heroi(u) ? 'o' : 'a'}.`, { h, forte: 1, k: 'morre', a: u.id });
     if (/^Mercado/.test(this.peca(u.peca).conjunto) && tipo !== 'hero') this.descarteMercado.push(u.peca);
     if (u.item) { this.itens.push({ n: u.item, h }); this.diz(`A Pesquisa ${u.item} fica no hex.`, { h }); u.item = null; }
-    if (inimiga && autor.u && tipo === 'minion' && !/^Mercado/.test(this.peca(u.peca).conjunto) && this.tem(autor.u, 'Capture') && this.capturados[autor.lado].length < 3) { this.capturados[autor.lado].push(u.peca); this.diz(`Capture: ${nome} fica preso até o gate ${autor.lado === 'eu' ? 'da ' + this.cen.jogador : 'dos ' + this.cen.ia} levar dano.`, { h }); }
+    if (inimiga && autor.u && tipo === 'minion' && !/^Mercado/.test(this.peca(u.peca).conjunto) && this.tem(autor.u, 'Capture') && this.capturados[autor.lado].length < 3) { this.capturados[autor.lado].push(u.peca); this.diz(`Capture: ${nome} fica preso até o gate ${this.de(autor.lado)} levar dano.`, { h }); }
     if (this.cen.sem_volta && u.dono === 'eu' && tipo === 'minion' && this.peca(u.peca).conjunto === this.cen.jogador) this.removidos.set(u.peca, (this.removidos.get(u.peca) || 0) + 1);
     this.sai(u); if (tipo === 'hero') this.mortos.push(u.peca);
     if (chefe) this.cumpre('heroi');
     if (tipo === 'hero' && u.dono === 'eu' && (this.cen.heroi || this.cen.protege === base)) this.acaba(false, `${nome} foi derrotado. O cenário está perdido.`);
     if (inimiga && autor.lado === 'eu') yield* this.recompensa(face.recompensa, h, nome);
-    if (inimiga && autor.u) { yield* this.sobeNivel(autor.u); yield* this.assistem(autor.u); }
+    if (inimiga && autor.u) { yield* this.sobeNivel(autor.u); yield* this.assistem(autor.u); yield* this.depoisDeDerrotar(autor.u); }
   }
+  /** Gancho das facções: uma unidade derrotou uma unidade ou spire. */
+  *depoisDeDerrotar() {}
   /** Assist: um herói ao lado de quem derrotou também sobe de nível. */
   *assistem(u) { if (!u.fora) for (const x of this.ativas(u.dono).filter(x => x !== u && this.tem(x, 'Assist') && vizinhos(u.h).includes(x.h))) yield* this.sobeNivel(x); }
   *recompensa(r = {}, h, nome) {
@@ -99,8 +101,9 @@ export class Combate extends Tabuleiro {
     this.diz(`A spire ${this.nome(s)} é derrotada.`, { h: s.h, forte: 1, k: 'morre', a: s.id });
     if (s.dono === 'eu' && this.posto.includes(s.h)) this.acaba(false, `Você perdeu ${this.onde(s)}, uma spire do posto. O cenário está perdido.`);
     if (autor.lado === 'eu' && s.dono === 'ia') yield* this.recompensa(this.face(s).recompensa, s.h, this.nome(s));
-    if (autor.u && autor.lado !== s.dono) { yield* this.sobeNivel(autor.u); yield* this.assistem(autor.u); }
+    if (autor.u && autor.lado !== s.dono) { yield* this.sobeNivel(autor.u); yield* this.assistem(autor.u); yield* this.depoisDeDerrotar(autor.u); }
     if (s.dono === 'ia' && !this.spires.some(x => x.dono === 'ia')) this.cumpre('todas_spires');
+    if (s.dono === 'ia' && autor.bomba) autor.derrubou = (autor.derrubou || 0) + 1;
     if (s.posto) { if (!this.spires.some(x => x.posto)) this.cumpre('posto'); if (this.marca.eu === s.id) yield* this.escolheMarca('eu'); }
   }
   /** Um objetivo que vale assim que acontece. O renown só conta se o cenário não for perdido. */
@@ -108,13 +111,13 @@ export class Combate extends Tabuleiro {
   *fereSpire(s, n, autor) { if (!s.fora && n >= (s.melhorias.at(-1) === 'fortificação' ? 2 : 1)) yield* this.tiraMelhoria(s, autor); else if (!s.fora) this.diz(`${this.onde(s)} não perde nada.`, { h: s.h, k: 'nada', a: s.id }); }
   *fereGate(l, n) {
     if (n <= 0) return;
-    this.gates[l].vida = Math.max(0, this.gates[l].vida - n); this.diz(`O gate ${l === 'eu' ? 'da ' + this.cen.jogador : 'dos ' + this.cen.ia} sofre ${n} e fica com ${this.gates[l].vida}.`, { h: this.gate(l), forte: 1, k: 'dano', n, a: 'gate:' + l });
+    this.gates[l].vida = Math.max(0, this.gates[l].vida - n); this.diz(`O gate ${this.de(l)} sofre ${n} e fica com ${this.gates[l].vida}.`, { h: this.gate(l), forte: 1, k: 'dano', n, a: 'gate:' + l });
     if (this.capturados[l].length) { this.capturados[l] = []; this.diz('Os minions capturados voltam ao barracks deles.'); }
   }
   /** Depois da retaliação, que acontece mesmo com o gate derrotado. */
   confereGates() {
-    if (this.gates.eu.vida <= 0) this.acaba(false, `O gate da ${this.cen.jogador} caiu. O cenário está perdido.`);
-    if (this.gates.ia.vida <= 0) { const l = this.fimObjetivos = this.valendo().map(o => o.texto); this.acaba(l.length > 0, `O gate dos ${this.cen.ia} caiu${l.length ? '. Vitória!' : ', e o cenário acaba sem nenhum objetivo cumprido.'}`); }
+    if (this.gates.eu.vida <= 0) this.acaba(false, `O gate ${this.de('eu')} caiu. O cenário está perdido.`);
+    if (this.gates.ia.vida <= 0) { const l = this.fimObjetivos = this.valendo().map(o => o.texto); this.acaba(l.length > 0, `O gate ${this.de('ia')} caiu${l.length ? '. Vitória!' : ', e o cenário acaba sem nenhum objetivo cumprido.'}`); }
   }
 
   // ---- alvos
@@ -171,7 +174,7 @@ export class Combate extends Tabuleiro {
     }
     x.atacadaPor = u.dono;
     if (this.tem(u, 'Eager') && !this.heroi(x) && x.dono !== 'neutro') { // landmark minions não se movem
-      const a = u.h; u.h = x.h; x.h = a; this.leva(u); this.leva(x); u.poleiro = x.poleiro = false; this.diz(`${this.nome(u)} troca de lugar com ${this.nome(x)}.`, { h: u.h, k: 'desloca', q: u.id, a: x.id }); yield* this.aoEntrar(x); if (!u.fora) yield* this.aoEntrar(u); if (u.fora || x.fora) return;
+      const a = u.h; u.h = x.h; x.h = a; this.leva(u); this.leva(x); u.poleiro = x.poleiro = false; if (this.config.revisao >= 5) u.sobre = x.sobre = null; this.diz(`${this.nome(u)} troca de lugar com ${this.nome(x)}.`, { h: u.h, k: 'desloca', q: u.id, a: x.id }); yield* this.aoEntrar(x); if (!u.fora) yield* this.aoEntrar(u); if (u.fora || x.fora) return;
     }
     const trocas = x.trocas || 0, dano = this.reduz(x, this.ataque(u, x), u), alvoH = x.h;
     let revida = !x.revidou && !(x.dono !== 'neutro' && this.fogueira[x.dono] && this.heroi(x));
@@ -211,10 +214,10 @@ export class Combate extends Tabuleiro {
     if (de.dono === 'eu' && !(yield* this.confirma(`Splash: 1 de dano em ${perto.map(y => this.nome(y)).join(', ')}?`, 'Usar o Splash', 'Não usar', { hexes: perto.map(y => y.h), avisos: perto.map(y => { const p = this.previsao(y, 1, de); return this.avisoDe(y, p.texto, y.dono === 'eu' || p.chama); }) }))) return;
     for (const y of perto) yield* this.fere(y, 1, this.inimigo(y.dono, de.dono) ? autor : {});
   }
-  forcaDoGate(l, perto) { if (l === 'ia' && this.avancosIA.has('Sharpener1')) return 2; return l === 'eu' && this.avancou('Stronghold', perto ? 3 : 2) ? 3 : 1; }
+  forcaDoGate(l, perto) { if (l === 'ia' && this.avancosIA.has('Sharpener1')) return 2; if (l === 'ia' && this.avancosIA.has('Stronghold' + (perto ? 3 : 2))) return 3; return l === 'eu' && this.meuAvanco('Brawnen', 'Stronghold', perto ? 3 : 2) ? 3 : 1; }
   *atacaGate(u, l) {
     const perto = this.dist(u.h, this.gate(l)) === 1, n = this.ataque(u), topo = l === 'eu' && this.fila.eu[0];
-    this.diz(`${this.onde(u)} ataca o gate ${l === 'eu' ? 'da ' + this.cen.jogador : 'dos ' + this.cen.ia}.`, { h: this.gate(l), de: u.h, k: 'ataca', q: u.id, a: 'gate:' + l });
+    this.diz(`${this.onde(u)} ataca o gate ${this.de(l)}.`, { h: this.gate(l), de: u.h, k: 'ataca', q: u.id, a: 'gate:' + l });
     let defende = false;
     if (topo) defende = (yield* this.escolhe(`${this.nome(u)} ataca o seu gate com ${n}. Quem recebe o dano?`, [{ texto: `O gate (${this.gates.eu.vida} de vida)`, v: false }, { texto: `${this.nome(topo)}, no topo da pilha (${this.resistencia(topo)} de vida)`, v: true }])).v;
     const trocas = topo?.trocas || 0;
@@ -262,7 +265,7 @@ export class Combate extends Tabuleiro {
   }
   /** A wave acaba quando não há minion de facção em jogo nem unidade por entrar. Forsaken e elfinkaze sozinhos não a seguram. */
   confereWave() {
-    if (this.fila.eu.length || this.fila.ia.length) return;
+    if (this.fila.eu.length || this.fila.ia.length || this.area.solta && this.area.l.length) return;
     if (!this.unidades.some(u => u.dono !== 'neutro' && !this.heroi(u) && !this.tem(u, 'Neglected') && !this.tem(u, 'Precious'))) throw WAVE;
   }
 }

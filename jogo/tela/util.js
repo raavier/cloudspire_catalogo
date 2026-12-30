@@ -27,5 +27,8 @@ export const rico = s => s.replace(/\[([^\]]+)\]/g, (_, x) => ({ P: 'planície',
 export const le = k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
 /** O que os inimigos fazem na fase Build de uma wave, e o que o cenário dá de graça a quem joga. */
 export const obras = (J, i) => (J.waves[i].construcao || []).map(c => ({
-  avanco: () => `${J.ia} ganham ${c.nome}: ${c.texto}`, melhora_todas: () => `Todas as torres deles ganham ${c.tipo}.`, melhora_spires: () => `${c.n > 1 ? `${c.n} torres deles ganham` : 'Uma torre deles ganha'} ${c.tipo}.`,
-  constroi: () => `${J.ia} constroem ${c.nome}${c.fortaleza ? ' na fortaleza' : ''}.`, gratis_perto: () => `Você pode construir uma torre básica de graça, a até ${c.n} hexes do seu gate.` })[c.op]());
+  avanco: () => `${quemSao(J.ia)} ganham ${c.nome}: ${c.texto}`, melhora_todas: () => `${c.nome ? `Cada ${c.nome} deles ganha` : 'Todas as torres deles ganham'} ${c.tipo}.`, melhora_spires: () => `${c.n > 1 ? `${c.n} torres deles ganham` : 'Uma torre deles ganha'} ${c.tipo}.`,
+  constroi: () => `${quemSao(J.ia)} constroem ${c.nome}${c.fortaleza ? ' na fortaleza' : ''}.`, gratis_perto: () => `Você pode construir uma torre básica de graça, a até ${c.n} hexes do seu gate.` })[c.op]());
+/** "da Brawnen", "dos Heirs"; e o sujeito para verbo no plural. */
+export const deQuem = n => (/^(Brawnen|Narora)$/.test(n) ? 'da ' : 'dos ') + n;
+export const quemSao = n => /^(Brawnen|Narora)$/.test(n) ? `As forças da ${n}` : `Os ${n}`;

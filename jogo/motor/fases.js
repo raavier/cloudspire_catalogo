@@ -3,7 +3,11 @@ import { MELHORIAS } from './tabuleiro.js';
 import { vizinhos, alcance, trio, cr, gira, frente, nomeHex } from './mapa.js';
 
 const permuta = l => l.length < 2 ? [l] : [...new Map(l.flatMap((x, i) => permuta([...l.slice(0, i), ...l.slice(i + 1)]).map(r => [x, ...r])).map(p => [p.join(), p])).values()];
-
+/** O que cada facção constrói: as torres dela, o avanço que libera o outro lado, as que o limited build não faz e o avanço que põe cada minion no lado promovido. */
+const OBRAS = {
+  Heirs: { torres: ['High Rise', 'Refuge'], lado2: ['Academy Peak', 1], lentas: [], promove: {} },
+  Brawnen: { torres: ['Dispatch Platform', 'Drilling Outpost'], lado2: ['Smelter', 1], lentas: ['Drilling Outpost'], promove: { Aegis: ['Assembly', 1], Architect: ['Assembly', 2], Battleborn: ['Honor Pit', 1], Dispatch: ['Honor Pit', 2], Forsaken: ['Honor Pit', 3], 'Source Siege': ['Smelter', 2] } },
+};
 /** Market, Build e Prep. */
 export class Fases extends Movimento {
   pecaFaccao(nome) { return this.porNome.get(nome); }
@@ -11,7 +15,7 @@ export class Fases extends Movimento {
 
   // ---- Market
   viraMercado() {
-    while (this.oferta.length < 3) {
+    while (this.oferta.length + this.geladas.length < 3) {
       if (!this.baralhoMercado.length) { this.baralhoMercado = this.embaralha(this.descarteMercado); this.descarteMercado = []; }
       if (!this.baralhoMercado.length) return;
       this.trava('uma oferta nova no Market'); this.oferta.push(this.baralhoMercado.pop());
@@ -19,29 +23,31 @@ export class Fases extends Movimento {
   }
   *mercado(w) {
     if (w > 0) { this.descarteMercado.push(...this.oferta); this.oferta = []; }
-    this.viraMercado(); const x = this.cen.waves[w]; if (x.compra && x.primeiro === 'ia') yield* this.compraIA(x.compra, x.nao_envia); if (this.semMercado) this.diz('Você não pode comprar no market nesta wave, por causa do evento.', { eu: 1 }); else yield* this.minhaCompra(); if (x.compra && x.primeiro !== 'ia') yield* this.compraIA(x.compra, x.nao_envia);
+    this.viraMercado(); const x = this.cen.waves[w]; if (x.compra && x.primeiro === 'ia') yield* this.compraIA(x.compra, x.nao_envia); if (this.semMercado) this.diz('Você não pode comprar no market nesta wave, por causa do evento.', { eu: 1 }); else yield* this.minhaCompra(); if (x.compra && x.primeiro !== 'ia') { yield* this.congela(); yield* this.compraIA(x.compra, x.nao_envia); this.oferta.push(...this.geladas.splice(0)); }
   }
   /** A IA compra o mais caro do primeiro tipo que houver. O earthscape sai do jogo, e o mercenário entra no deployment stack desta wave. */
   *compraIA(ordem, guarda) {
     this.terraVendida = false; this.mercIA = null;
     for (const t of ordem) {
-      if (t === 'terra') { const e = this.baralhoTerras.at(-1); if (!e) continue; this.trava('o próximo earthscape à venda'); this.baralhoTerras.pop(); this.terraVendida = true; this.diz(`Os ${this.cen.ia} compram o earthscape ${this.terra(e).numero}, sem colocar no mapa. Nesta wave não há outro à venda.`); return; }
-      const l = this.oferta.filter(id => this.peca(id).tipo === t), m = Math.max(...l.map(id => this.custo(id))), o = yield* this.escolhe(`Os ${this.cen.ia} compram um mercenário. Qual?`, l.filter(id => this.custo(id) === m).map(id => ({ texto: `${this.peca(id).lados[0].nome}, ${m} Source`, peca: id }))); if (!o) continue;
-      this.oferta.splice(this.oferta.indexOf(o.peca), 1); this.mercIA = guarda ? null : o.peca; this.diz(`Os ${this.cen.ia} compram ${this.peca(o.peca).lados[0].nome}${guarda ? ', e ele não entra em jogo' : ''}.`, { forte: 1 }); this.viraMercado(); return;
+      if (t === 'terra') { const e = this.baralhoTerras.at(-1); if (!e) continue; this.trava('o próximo earthscape à venda'); this.baralhoTerras.pop(); this.terraVendida = true; this.diz(`${this.os('ia')} compram o earthscape ${this.terra(e).numero}, sem colocar no mapa. Nesta wave não há outro à venda.`); return; }
+      const l = this.oferta.filter(id => this.peca(id).tipo === t), m = Math.max(...l.map(id => this.custo(id))), o = yield* this.escolhe(`${this.os('ia')} compram um mercenário. Qual?`, l.filter(id => this.custo(id) === m).map(id => ({ texto: `${this.peca(id).lados[0].nome}, ${m} Source`, peca: id }))); if (!o) continue;
+      this.oferta.splice(this.oferta.indexOf(o.peca), 1); this.mercIA = guarda ? null : o.peca; this.diz(`${this.os('ia')} compram ${this.peca(o.peca).lados[0].nome}${guarda ? ', e ele não entra em jogo' : ''}.`, { forte: 1 }); this.viraMercado(); return;
     }
-    this.diz(`Os ${this.cen.ia} não acham o que comprar.`);
+    this.diz(`${this.os('ia')} não acham o que comprar.`);
   }
   *minhaCompra() {
-    let comeco = true, vezes = 1 + this.avancou('Gateport', 1), troca = this.avancou('Gateport', 2), terra = this.terraVendida; this.terraVendida = false;
-    while (vezes > 0) {
-      const ops = this.oferta.filter(id => this.custo(id) <= this.source && !(this.cen.heroi && this.peca(id).tipo === 'hero')).map(id => ({ texto: `${this.peca(id).lados[0].nome}, ${this.custo(id)} Source`, peca: id }));
-      const t = this.baralhoTerras.at(-1); if (t && !terra && this.source >= 2) ops.push({ texto: `Earthscape ${this.terra(t).numero}, 2 Source`, terra: t });
+    let comeco = true, vezes = 1 + this.meuAvanco('Brawnen', 'Gateport', 1), troca = this.meuAvanco('Brawnen', 'Gateport', 2), terra = this.terraVendida, espia = this.meuAvanco('Heirs', 'Gateport', 3); this.terraVendida = false; const podeEspiar = () => espia && this.source >= 2 && this.baralhoMercado.length + this.descarteMercado.length > 0;
+    while (vezes > 0 || podeEspiar()) {
+      const ops = (vezes > 0 ? this.oferta : []).filter(id => this.custo(id) <= this.source && !(this.cen.heroi && this.peca(id).tipo === 'hero')).map(id => ({ texto: `${this.peca(id).lados[0].nome}, ${this.custo(id)} Source`, peca: id }));
+      const t = this.baralhoTerras.at(-1); if (t && vezes > 0 && !terra && this.source >= 2) ops.push({ texto: `Earthscape ${this.terra(t).numero}, 2 Source`, terra: t });
+      if (podeEspiar()) ops.push({ texto: 'Sight Unseen: 2 Source pela ficha de cima da pilha, sem ver', espia: true });
       if (comeco) ops.push(...this.repriorizar());
       if (!ops.length) { this.diz(this.source ? 'Nada no market cabe no seu Source.' : 'Sem Source para comprar no market.'); return; }
       if (troca) ops.push({ texto: 'Trocar todas as ofertas', troca: true });
       const o = yield* this.escolhe('Comprar no market?', [...ops, { texto: 'Não comprar', passa: true }]);
       if (o.passa) return; if (o.faz) { yield* o.faz(); continue; } comeco = false;
       if (o.troca) { troca = false; this.descarteMercado.push(...this.oferta); this.oferta = []; this.viraMercado(); continue; }
+      if (o.espia) { espia = false; this.source -= 2; this.trava('a ficha de cima do Market'); if (!this.baralhoMercado.length) this.baralhoMercado = this.embaralha(this.descarteMercado.splice(0)); const id = this.baralhoMercado.pop(); this.meus.push(id); this.diz(`Sight Unseen: você ganha ${this.peca(id).lados[0].nome}.`, { eu: 1, forte: 1 }); continue; }
       vezes--;
       if (o.terra) { this.source -= 2; terra = true; this.trava('o próximo earthscape à venda'); this.terras.push(this.baralhoTerras.pop()); this.diz(`Você compra o earthscape ${this.terra(t).numero}.`, { eu: 1 }); continue; }
       this.source -= this.custo(o.peca); this.oferta = this.oferta.filter(x => x !== o.peca); this.meus.push(o.peca); this.diz(`Você compra ${this.peca(o.peca).lados[0].nome}.`, { eu: 1 }); this.viraMercado();
@@ -58,9 +64,10 @@ export class Fases extends Movimento {
   tiposDeSpire({ limitada, gratis } = {}) {
     if (this.minhasSpires().length >= 6) return [];
     const l = [];
-    for (const n of ['Dispatch Platform', 'Drilling Outpost']) {
+    const O = OBRAS[this.cen.jogador];
+    for (const n of O.torres) {
       const p = this.pecaFaccao(n); if (this.noBarracks(p.id) <= 0) continue;
-      if (!(limitada && n === 'Drilling Outpost')) l.push({ peca: p.id, lado: 0 }); if (this.avancou('Smelter', 1)) l.push({ peca: p.id, lado: 1 });
+      if (!(limitada && O.lentas.includes(n))) l.push({ peca: p.id, lado: 0 }); if (this.avancou(...O.lado2)) l.push({ peca: p.id, lado: 1 });
     }
     for (const t of l) t.custo = gratis ? 0 : this.custo(t.peca, t.lado);
     if (!gratis) for (const id of this.meus) if (this.peca(id).tipo === 'spire') l.push({ peca: id, lado: 0, custo: 0, merc: true });
@@ -68,7 +75,7 @@ export class Fases extends Movimento {
   }
   ondeCabe(t) {
     const inf = this.influencia(), l = this.wells('eu').filter(h => this.influente(h, inf));
-    if (this.avancou('Source Drill', 2) && this.peca(t.peca).lados[t.lado].nome === 'Drilling Outpost') for (const [h, x] of this.hexes) if (x.t > 0 && !x.well && this.livre(h) && this.influente(h, inf)) l.push(h);
+    if (this.meuAvanco('Brawnen', 'Source Drill', 2) && this.peca(t.peca).lados[t.lado].nome === 'Drilling Outpost') for (const [h, x] of this.hexes) if (x.t > 0 && !x.well && this.livre(h) && this.influente(h, inf)) l.push(h);
     return l;
   }
   rotuloSpire(t) { const f = this.peca(t.peca).lados[t.lado]; return `${f.nome}${f.promovido ? '★' : ''}, ${t.custo ? t.custo + ' Source' : 'de graça'}`; }
@@ -90,8 +97,10 @@ export class Fases extends Movimento {
       const m = this.peca(peca).lados[lado].melhorias, p = permuta(MELHORIAS.flatMap(t => Array(m[t] || 0).fill(t)));
       pilha = (yield* this.escolhe('Em que ordem ficam as melhorias, de cima para baixo? A de baixo sai primeiro.', p.map(l => ({ texto: l.join(', '), pilha: l })))).pilha;
     }
-    const s = { id: ++this.contador, spire: true, peca, lado, dono, h, melhorias: [...pilha], usou: {} }; this.spires.push(s); this.diz(`${this.onde(s)} foi construída.`, { h, eu: dono === 'eu', k: 'obra', a: s.id }); if (dono === 'eu' && this.posto.includes(h)) yield* this.escolheMarca('ia'); return s;
+    const s = { id: ++this.contador, spire: true, peca, lado, dono, h, melhorias: [...pilha], usou: {} }; this.spires.push(s); this.diz(`${this.onde(s)} foi construída.`, { h, eu: dono === 'eu', k: 'obra', a: s.id }); if (dono === 'eu' && this.posto.includes(h)) yield* this.escolheMarca('ia'); if (dono === 'eu' && this.ilhasSem().length === 0) this.cumpre('ilhas'); return s;
   }
+  /** As ilhas do cenário em que você ainda não tem uma torre da sua facção. */
+  ilhasSem() { const tem = new Set(this.minhasSpires().filter(s => this.peca(s.peca).conjunto === this.cen.jogador).map(s => this.hexes.get(s.h).g)); return this.cen.ilhas.filter(i => !tem.has('i' + i.n)).map(i => i.n); }
   custoMelhoria(s, m) { return m === 'fortificação' ? 2 : s.melhorias.length + 1; }
   melhoraveis() { return this.minhasSpires().filter(s => s.melhorias.length < this.capacidade(s) && this.source >= Math.min(2, s.melhorias.length + 1)); }
   *melhora() {
@@ -107,12 +116,12 @@ export class Fases extends Movimento {
   *construcao(w) {
     for (const x of this.cen.waves[w].construcao || []) {
       if (x.op === 'melhora_spires') yield* this.melhoraIA(x.n, x.tipo);
-      else if (x.op === 'melhora_todas') { const l = this.spires.filter(s => s.dono === 'ia'); for (const s of l) { s.melhorias.push(x.tipo); this.diz(`${this.onde(s)} ganha ${x.tipo}.`, { h: s.h, k: 'obra', a: s.id }); } }
+      else if (x.op === 'melhora_todas') { const l = this.torresIA(x.nome); for (const s of l) { s.melhorias.push(x.tipo); this.diz(`${this.onde(s)} ganha ${x.tipo}.`, { h: s.h, k: 'obra', a: s.id }); } }
       else if (x.op === 'avanco') yield* this.avancaIA(x);
       else if (x.op === 'gratis_perto') this.gratisPerto = x.n;
-      else { const p = this.pecaFaccao(x.nome), l = this.wells('ia').filter(h => !x.fortaleza || this.hexes.get(h).g === 'fia'); if (!l.length || this.noBarracks(p.id) <= 0) continue; const o = yield* this.escolhe(`Os ${this.cen.ia} constroem ${x.nome}. Em qual Source well?`, l.map(h => ({ texto: nomeHex(h), hex: h }))); yield* this.poeSpire(p.id, p.lados.findIndex(f => f.nome === x.nome), o.hex, 'ia', x.pilha); }
+      else { const p = this.pecaFaccao(x.nome), l = this.wells('ia').filter(h => !x.fortaleza || this.hexes.get(h).g === 'fia'); if (!l.length || this.noBarracks(p.id) <= 0) continue; const o = yield* this.escolhe(`${this.os('ia')} constroem ${x.nome}. Em qual Source well?`, l.map(h => ({ texto: nomeHex(h), hex: h }))); yield* this.poeSpire(p.id, p.lados.findIndex(f => f.nome === x.nome), o.hex, 'ia', x.pilha); }
     }
-    let comeco = true, dado = this.avancou('Assembly', 3); if (!this.cen.waves[w].construcao?.some(x => x.op === 'gratis_perto')) this.gratisPerto = 0;
+    let comeco = true, dado = this.meuAvanco('Brawnen', 'Assembly', 3); if (!this.cen.waves[w].construcao?.some(x => x.op === 'gratis_perto')) this.gratisPerto = 0;
     for (;;) {
       const ops = [], cabe = this.tiposDeSpire().some(t => this.ondeCabe(t).length);
       if (cabe) ops.push({ texto: 'Construir uma spire', faz: 'constroi' });
@@ -121,6 +130,7 @@ export class Fases extends Movimento {
       const av = this.avancosPossiveis(); if (av.length) ops.push({ texto: 'Avançar a fortaleza', faz: 'avanca' });
       const terras = this.terras.filter(t => this.lugaresDaTerra(t).length); if (terras.length) ops.push({ texto: 'Colocar um earthscape', faz: 'terra' });
       if (dado && this.minhasSpires().length) ops.push({ texto: 'Rolar o dado assembly', faz: 'dado' });
+      ops.push(...this.obrasDaFaccao());
       if (comeco) ops.push(...this.repriorizar());
       if (!ops.length) return;
       const o = yield* this.escolhe('Fase Build: o que fazer?', [...ops, { texto: 'Encerrar a fase Build', passa: true }]);
@@ -131,27 +141,30 @@ export class Fases extends Movimento {
         const s = yield* this.escolhe(`O dado deu ${m}. Em qual spire?`, [...this.minhasSpires().map(s => ({ texto: this.onde(s), hex: s.h, s })), { texto: 'Nenhuma', passa: true }]); if (s.s) { s.s.melhorias.push(m); this.diz(`${this.onde(s.s)} ganha ${m}.`, { h: s.hex, eu: 1 }); }
       } else {
         const a = yield* this.escolhe('Qual avanço?', [...av.map(a => ({ texto: `${a.e} ${a.nivel}: ${a.nome}, ${a.custo} Source`, avanco: a })), { texto: 'Nenhum', passa: true }]);
-        if (a.avanco) { this.source -= a.avanco.custo; this.avancos.add(a.avanco.e + a.avanco.nivel); this.diz(`Avanço: ${a.avanco.nome}.`, { eu: 1, forte: 1 }); }
+        if (a.avanco) { this.source -= a.avanco.custo; this.avancos.add(a.avanco.e + a.avanco.nivel); this.diz(`Avanço: ${a.avanco.nome}.`, { eu: 1, forte: 1 }); yield* this.aoAvancar(a.avanco); }
       }
     }
   }
   /** Um avanço da fortaleza inimiga, de graça e fora de ordem. */
   *avancaIA(x) {
-    this.avancosIA.add(x.e + x.nivel); this.diz(`Os ${this.cen.ia} avançam a fortaleza: ${x.nome}. ${x.texto}`, { forte: 1, k: 'obra', h: this.gate('ia') });
-    if (x.e === 'Stables' && x.nivel === 1) { // os harriers ganham 1 de vida para sempre
-      const p = this.pecaFaccao('Harrier'), q = { ...p, lados: p.lados.map(f => ({ ...f, vida: f.vida + 1 })) }; this.pecas.set(p.id, q); this.porNome.set('Harrier', q); for (const u of this.unidades) if (u.peca === p.id) u.vida++;
-    }
+    this.avancosIA.add(x.e + x.nivel); this.diz(`${this.os('ia')} avançam a fortaleza: ${x.nome}. ${x.texto}`, { forte: 1, k: 'obra', h: this.gate('ia') });
+    if (x.e === 'Stables' && x.nivel === 1) this.maisVidaHarrier();
     if (x.e === 'Sanctuary' && x.nivel === 3) for (let i = 0; i < 2; i++) {
       const p = this.pecaFaccao('Minaret'), l = this.wells('ia').filter(h => this.hexes.get(h).g === 'fia'); if (!l.length || this.noBarracks(p.id) <= 0) return;
-      const o = yield* this.escolhe(`Os ${this.cen.ia} constroem Minaret na fortaleza. Em qual Source well?`, l.map(h => ({ texto: nomeHex(h), hex: h }))); yield* this.poeSpire(p.id, p.lados.findIndex(f => f.nome === 'Minaret'), o.hex, 'ia');
+      const o = yield* this.escolhe(`${this.os('ia')} constroem Minaret na fortaleza. Em qual Source well?`, l.map(h => ({ texto: nomeHex(h), hex: h }))); yield* this.poeSpire(p.id, p.lados.findIndex(f => f.nome === 'Minaret'), o.hex, 'ia');
     }
   }
   /** Joust Training: o dado da wave vale para todos os jousts que entram nela. */
-  treinaJoust() {
-    const l = this.fila.ia.flatMap(u => [u, ...u.grupo].map(p => [u, p])).filter(([, p]) => this.nomeBase(p) === 'Joust'); if (!l.length) return;
-    const d = this.rola(this.facesDe('Joust'), 'o resultado do dado joust'), n = d.startsWith('+') ? +d[1] : 0; this.diz(`Dado joust: ${d}${n ? ' para cada joust desta wave' : ''}.`, { forte: 1, k: 'dado' });
-    if (n) for (const [u, p] of l) if (/ataque/.test(d)) p.melhorias.push('ataque'); else if (u === p) u.vida += n; else p.extra = (p.extra || 0) + n;
-  }
+  jousts(l) { return this.fila[l].flatMap(u => [u, ...u.grupo].map(p => [u, p])).filter(([, p]) => this.nomeBase(p) === 'Joust'); }
+  rolaJoust() { const d = this.joust = this.rola(this.facesDe('Joust'), 'o resultado do dado joust'); this.diz(`Dado joust: ${d}${d.startsWith('+') ? ' para cada joust desta wave' : ''}.`, { forte: 1, k: 'dado' }); }
+  poeJoust(l) { const d = this.joust || '', n = d.startsWith('+') ? +d[1] : 0; if (n) for (const [u, p] of l) if (/ataque/.test(d)) p.melhorias.push('ataque'); else if (u === p) u.vida += n; else p.extra = (p.extra || 0) + n; }
+  treinaJoust() { const l = this.jousts('ia'); if (l.length) { this.rolaJoust(); this.poeJoust(l); } }
+  /** Harrier Training: 1 de vida a mais para sempre. A ficha é trocada por uma cópia, para os dados não mudarem. */
+  maisVidaHarrier() { const p = this.pecaFaccao('Harrier'), q = { ...p, lados: p.lados.map(f => ({ ...f, vida: f.vida + 1 })) }; this.pecas.set(p.id, q); this.porNome.set('Harrier', q); for (const u of this.unidades) if (u.peca === p.id) u.vida++; }
+  // Ganchos das facções, vazios quando a sua não tem nada a fazer ali.
+  *aoAvancar() {}
+  obrasDaFaccao() { return []; }
+  *congela() {}
   /** Onde cabe a spire de graça: qualquer hex livre que não seja caminho. */
   lugaresPerto() { return this.tiposPerto().length ? [...this.hexes].filter(([h, x]) => (x.t > 0 || x.g === 'feu' && x.well) && this.livre(h) && this.dist(this.gate('eu'), h) <= this.gratisPerto).map(([h]) => h) : []; }
   tiposPerto() { return this.tiposDeSpire({ gratis: true }).filter(t => t.lado === 0); }
@@ -166,7 +179,7 @@ export class Fases extends Movimento {
   *melhoraIA(n, tipo) {
     const feitas = new Set();
     for (let i = 0; i < n; i++) {
-      const o = yield* this.escolhe(`Os ${this.cen.ia} põem ${tipo} embaixo de uma spire. Qual?`, this.spires.filter(s => s.dono === 'ia' && !feitas.has(s)).map(s => ({ texto: `${this.onde(s)}: ${s.melhorias.join(', ')}`, hex: s.h, s }))); if (!o) return;
+      const o = yield* this.escolhe(`${this.os('ia')} põem ${tipo} embaixo de uma spire. Qual?`, this.spires.filter(s => s.dono === 'ia' && !feitas.has(s)).map(s => ({ texto: `${this.onde(s)}: ${s.melhorias.join(', ')}`, hex: s.h, s }))); if (!o) return;
       feitas.add(o.s); o.s.melhorias.push(tipo); this.diz(`${this.onde(o.s)} ganha ${tipo}.`, { h: o.s.h, k: 'obra', a: o.s.id });
     }
   }
@@ -206,7 +219,7 @@ export class Fases extends Movimento {
   }
 
   // ---- Prep
-  promovido(id) { const n = this.peca(id).lados[0].nome; return { Aegis: ['Assembly', 1], Architect: ['Assembly', 2], Battleborn: ['Honor Pit', 1], Dispatch: ['Honor Pit', 2], Forsaken: ['Honor Pit', 3], 'Source Siege': ['Smelter', 2] }[n]; }
+  promovido(id) { return OBRAS[this.cen.jogador].promove[this.peca(id).lados[0].nome]; }
   /** `n` pode entrar embaixo de `base`, o último do grupo que `ult` lidera? */
   podeEmbaixo(n, base, ult = base) {
     if (this.heroi(ult) || ['Stubborn', 'Lone Wolf'].some(t => this.tem(n, t) || this.tem(ult, t))) return false;
@@ -215,8 +228,8 @@ export class Fases extends Movimento {
     return this.temReliquia('Beginner') || this.movimento(n) >= this.movimento(base);
   }
   *preparo(w) {
-    const x = this.cen.waves[w]; let cp = x.cp + (!w && this.vantagens.has('reinforcements') ? 1 : 0), extra = x.extra, fechado = false; const fila = this.fila.eu, mercs = () => this.meus.filter(id => /minion/.test(this.peca(id).tipo)); this.cp = cp;
-    const faccao = this.dados.pecas.filter(p => p.conjunto === this.cen.jogador && p.tipo === 'minion'), ladoDe = p => { const av = this.promovido(p.id); return av && this.avancou(...av) ? 1 : 0; }, custoMerc = id => this.peca(id).tipo === 'landmark minion' ? 2 : 0;
+    const x = this.cen.waves[w]; let cp = x.cp + (!w && this.vantagens.has('reinforcements') ? 1 : 0) + this.cpMais, extra = x.extra, fechado = false; const fila = this.fila.eu, mercs = () => this.meus.filter(id => /minion/.test(this.peca(id).tipo)); this.cp = cp;
+    const faccao = this.dados.pecas.filter(p => p.conjunto === this.cen.jogador && p.tipo === 'minion' && p.lados[0].custo?.cp != null), ladoDe = p => { const av = this.promovido(p.id); return av && this.avancou(...av) ? 1 : 0; }, custoMerc = id => this.peca(id).tipo === 'landmark minion' ? 2 : 0;
     // Heróis: os que voltaram à fortaleza entram de graça; os da facção pagam CP; mercenários, não. Na wave 1 só o inicial; depois, até 2 em jogo.
     const emJogo = () => [...this.unidades, ...fila, ...this.portal].filter(u => u.dono === 'eu' && this.heroi(u)), herois = () => {
       const l = this.casas.map(u => ({ u, peca: u.peca, lado: u.lado, custo: 0 })); if (this.cen.heroi) return l; if (emJogo().length >= (w ? 2 : 1)) return [];
@@ -278,6 +291,6 @@ export class Fases extends Movimento {
       if (l.length) { this.fila.ia.push(this.novo(l[0].peca, l[0].lado, 'ia', { grupo: l.slice(1) })); usados.clear(); }
     };
     this.cen.waves[w].ia.forEach(faz); if (this.reforco) faz([this.reforco]); this.reforco = null; if (this.avancosIA.has('Stables3')) this.treinaJoust(); for (const u of this.casasIA.splice(0)) { u.h = this.gate('ia'); this.fila.ia.push(u); }
-    this.diz(`Deployment stack dos ${this.cen.ia}: ${this.textoFila('ia')}.`);
+    this.diz(`Deployment stack ${this.de('ia')}: ${this.textoFila('ia')}.`);
   }
 }

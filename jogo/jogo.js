@@ -23,8 +23,8 @@ function guarda() { if (revendo) return; D = { ...D, config: P.config, respostas
 // ---- começo
 const cenario = () => P.cen;
 function inicio(nota) { para(); P = null; D = null; I.mostra(nota); }
-function nova(k, { campanha, renown, vantagens }) {
-  const J = C.jogo[k], config = { cenario: k, semente: crypto.getRandomValues(new Uint32Array(1))[0], revisao: REVISAO, ...(J.herda ? { renown } : {}), ...(vantagens ? { vantagens } : {}) };
+function nova(k, { campanha, renown, vantagens, leva }) {
+  const J = C.jogo[k], config = { cenario: k, semente: crypto.getRandomValues(new Uint32Array(1))[0], revisao: REVISAO, ...(J.herda ? { renown } : {}), ...(vantagens ? { vantagens } : {}), ...(leva ? { leva } : {}) };
   const [p, linhas] = filma(() => new PartidaFilmada(C, config)); P = p; revendo = false; D = { v: 1, id: O.novoId(), cenario: k, campanha: campanha || O.novoId(), criada: Date.now() }; I.escolhe(D.campanha); guarda(); abre(); if (linhas.length) toca(cenas(linhas, linhas[0].E));
 }
 function continua(d) {
@@ -58,7 +58,7 @@ function passo(rapido) {
 function adiante() { if (!filme) return; if (filme.b < filme.l[filme.i].passos.length) { clearTimeout(filme.relogio); passo(true); } else proxima(); }
 const TITULO = { mov: { ia: 'avançam', eu: 'avança' }, tiros: 'Tiros das torres', luta: 'Combate', bomba: 'Explosão!', evento: 'Dado de evento', revela: 'Landmark revelado', geral: 'Aconteceu' };
 function tituloDa(c) {
-  const p = c.passos[0]; if (c.tipo === 'wave') return p.t; if (c.tipo === 'fimwave') return p.t.replace('.', ''); if (c.tipo === 'mov') return c.dono === 'ia' ? `Os ${P.cen.ia} avançam` : 'Você se move';
+  const p = c.passos[0]; if (c.tipo === 'wave') return p.t; if (c.tipo === 'fimwave') return p.t.replace('.', ''); if (c.tipo === 'mov') return c.dono === 'ia' ? `${P.os('ia')} avançam` : 'Você se move';
   if (c.tipo === 'tiros') return c.dono === 'ia' ? 'As torres inimigas atiram' : 'Suas torres atiram'; if (c.tipo === 'luta' && p.k === 'ataca') return `${nomeId(c, p.q)} ataca ${nomeId(c, p.a)}`; return TITULO[c.tipo];
 }
 const gateDe = id => typeof id === 'string' && id.startsWith('gate:') ? id.slice(5) : null, nomeId = (c, id) => gateDe(id) ? (gateDe(id) === 'eu' ? 'o seu gate' : 'o gate inimigo') : P.nome(fichaDa(c, id));
@@ -75,7 +75,7 @@ function linhaCena(c, e, i) {
   return el('li', { ...a, class: a.class + ' texto' }, SINAIS[e.k] && icone(SINAIS[e.k]), el('span', {}, e.t));
 }
 function painelCena() {
-  const c = filme.l[filme.i], quem = c.vez ? `Turno ${c.vez === 'eu' ? 'da ' + P.cen.jogador : 'dos ' + P.cen.ia}` : `Wave ${Math.max(1, c.passos[0].E.wave)}`, n = filme.l.length, semRevide = c.tipo === 'luta' && (gateDe(c.passos[0].a) || fichaDa(c, c.passos[0].a)?.spire), pq = semRevide ? (gateDe(c.passos[0].a) ? null : 'Torre não revida. Cada golpe tira a melhoria de baixo; sem nenhuma, ela cai.') : (c.tipo === 'mov' && c.passos[0].E.marca[c.dono] ? PORQUE.posto : PORQUE[c.tipo])?.[c.dono] || (c.tipo === 'wave' && cenario().waves[c.passos[0].E.wave - 1] ? 'Wave ' + I.textoWave(P.cen, c.passos[0].E.wave - 1) : null); filme.pronta = false;
+  const c = filme.l[filme.i], quem = c.vez ? `Turno ${P.de(c.vez)}` : `Wave ${Math.max(1, c.passos[0].E.wave)}`, n = filme.l.length, semRevide = c.tipo === 'luta' && (gateDe(c.passos[0].a) || fichaDa(c, c.passos[0].a)?.spire), pq = semRevide ? (gateDe(c.passos[0].a) ? null : 'Torre não revida. Cada golpe tira a melhoria de baixo; sem nenhuma, ela cai.') : (c.tipo === 'mov' && c.passos[0].E.marca[c.dono] ? PORQUE.posto : PORQUE[c.tipo])?.[c.dono] || (c.tipo === 'wave' && cenario().waves[c.passos[0].E.wave - 1] ? 'Wave ' + I.textoWave(P.cen, c.passos[0].E.wave - 1) : null); filme.pronta = false;
   const darb = c.tipo === 'mov' && c.dono === 'ia' && c.passos.some(e => e.k === 'anda' && P.chefe(fichaDa(c, e.q)));
   const cena = el('div', { id: 'cena', class: `${c.vez || ''} t-${c.tipo}` }, el('p', { class: 'olho' }, quem, el('span', {}, `${filme.i + 1} de ${n}`)), el('h2', { 'aria-live': 'polite' }, tituloDa(c)), el('ol', { class: 'rola' }, c.passos.map((e, i) => linhaCena(c, e, i))), pq && el('p', { class: 'porque' }, pq, darb && ` ${P.cen.heroi_ia.nome} vai atrás ${P.cen.heroi ? 'do seu herói' : 'da sua unidade mais próxima'}.`),
     el('div', { class: 'cont' }, el('button', { class: 'pri', id: 'segue', onclick: adiante }, 'Continuar', el('kbd', {}, 'espaço')), n - filme.i > 1 && el('button', { onclick: acabou }, 'Pular tudo'), !filme.revendo && P.podeDesfazer && botaoVolta()), seletor());
@@ -128,7 +128,7 @@ function botao(o, i, n) {
 function chip(o, i, n) { const k = /Para onde vai|sem avanço/.test(P.pedido.texto) ? M.torresEm(o.hex).length : 0, b = el('button', { class: 'chip', 'data-n': n, 'data-i': i, onclick: () => responde(i) }, o.texto, k > 0 && el('i', { title: `${k} torre${k > 1 ? 's' : ''} inimiga${k > 1 ? 's' : ''} alcança${k > 1 ? 'm' : ''}` }, String(k))); b.onpointerenter = b.onfocus = () => M.acende([o.hex]); b.onpointerleave = b.onblur = () => M.acende([]); return b; }
 function painel() {
   const q = P.pedido, novas = P.log.slice(P.marcaLog || 0), pergunta = el('h2', { id: 'pergunta', 'aria-live': 'polite' }), extra = el('div', { id: 'extra' }), ops = el('div', { id: 'ops' }), pe = el('div', { id: 'pe' }); $('#painel').classList.remove('em-cena'); $('#faixa').hidden = true;
-  const vezDe = P.fim ? 'Fim da partida' : P.vez === 'ia' ? `Turno dos ${P.cen.ia}: você decide` : P.vez ? 'Sua vez' : FASES.find(f => f[0] === P.fase)?.[1] || P.fase;
+  const vezDe = P.fim ? 'Fim da partida' : P.vez === 'ia' ? `Turno ${P.de('ia')}: você decide` : P.vez ? 'Sua vez' : FASES.find(f => f[0] === P.fase)?.[1] || P.fase;
   if (P.fim) { pergunta.textContent = P.fim.texto; extra.append(el('div', {}, P.fim.objetivos.map(o => el('p', { class: 'certa' }, '✓ ' + o)), el('p', {}, `Renown ganho: ${P.fim.renown} de ${P.cen.objetivos.length}.`), el('p', { class: 'peq' }, 'O quadro Objetivos, abaixo, diz o que faltou. A partida fica em Terminadas, na tela inicial, com o diário inteiro.')), el('button', { class: 'pri op', onclick: () => inicio() }, 'Voltar ao começo')); }
   else {
     pergunta.textContent = q.texto; const aj = ajudaDa(q.texto); if (aj) extra.append(el('p', { class: 'porque' }, aj)); if (q.carta) extra.append(el('p', {}, cartaPt(q.carta))); if (q.peca) extra.append(K.daPeca(q.peca, 0, true)); if (q.avisos?.length) extra.append(el('ul', { class: 'avisos' }, q.avisos.map(a => el('li', { class: a.tom }, a.t))));

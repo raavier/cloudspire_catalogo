@@ -7,6 +7,10 @@ export const MELHORIAS = Object.keys(SINAL);
 /** O que está na mesa e as perguntas sobre ela. Nada aqui muda o estado. */
 export class Tabuleiro extends Nucleo {
   peca(id) { return this.pecas.get(id); }
+  /** "da Brawnen", "dos Heirs". */
+  de(l) { const n = l === 'eu' ? this.cen.jogador : this.cen.ia; return (/^(Brawnen|Narora)$/.test(n) ? 'da ' : 'dos ') + n; }
+  /** Sujeito para verbo no plural: "Os Heirs", "As forças da Brawnen". */
+  os(l, meio) { const n = l === 'eu' ? this.cen.jogador : this.cen.ia, t = /^(Brawnen|Narora)$/.test(n) ? `As forças da ${n}` : `Os ${n}`; return meio ? t[0].toLowerCase() + t.slice(1) : t; }
   face(x) { return this.peca(x.peca).lados[x.lado]; }
   nome(x) { return this.face(x).nome + (this.face(x).promovido ? '★' : ''); }
   onde(x) { return `${this.nome(x)} (${nomeHex(x.h)})`; }
@@ -37,7 +41,9 @@ export class Tabuleiro extends Nucleo {
   spireEm(h) { return this.spires.find(s => s.h === h); }
   marcoEm(h) { return this.marcos.find(m => m.h === h); }
   unidadeEm(h) { return this.unidades.find(u => u.h === h && !u.poleiro); }
-  livre(h) { return !this.spireEm(h) && !this.marcoEm(h) && !this.unidadeEm(h); }
+  /** A Staging Area com alguém esperando: a ficha ocupa o hex, mas ainda não está em jogo. */
+  esperaEm(h) { return this.area.h === h && this.area.l.length > 0; }
+  livre(h) { return !this.esperaEm(h) && !this.spireEm(h) && !this.marcoEm(h) && !this.unidadeEm(h); }
   ativas(dono) { return this.unidades.filter(u => u.dono === dono && !(this.fogueira[dono] && this.heroi(u))); }
   inimigo(a, b) { return a !== b; }
   gate(l) { return this.gates[l].h; }
@@ -47,7 +53,7 @@ export class Tabuleiro extends Nucleo {
     const c = this.hexes3(); if (!c.has(a)) c.set(a, alcance(a, h => this.hexes.has(h)));
     return c.get(a).get(b) ?? Infinity;
   }
-  andavel(u, h) { const x = this.hexes.get(h); return !!x && x.t >= 0 && x.t <= this.terreno(u); }
+  andavel(u, h) { const x = this.hexes.get(h); return !!x && !this.esperaEm(h) && x.t >= 0 && x.t <= this.terreno(u); }
   /** Função que diz a distância de um hex à marca pelo terreno da unidade, passando por unidades de facção, mas não por spires nem landmarks. */
   ateMarca(u, marca) {
     const d = alcance(marca, h => this.andavel(u, h) && !this.spireEm(h) && !this.marcoEm(h) && this.unidadeEm(h)?.dono !== 'neutro');
@@ -80,11 +86,13 @@ export class Tabuleiro extends Nucleo {
   noBarracks(id) {
     let n = this.peca(id).qtd - (this.removidos.get(id) || 0);
     const tira = x => { if (x.peca === id) n--; for (const g of x.grupo || []) if (g.peca === id) n--; };
-    [...this.unidades, ...this.spires, ...this.fila.eu, ...this.fila.ia].forEach(tira); for (const p of [...this.capturados.eu, ...this.capturados.ia]) if (p === id) n--;
+    [...this.unidades, ...this.spires, ...this.fila.eu, ...this.fila.ia, ...this.area.l].forEach(tira); for (const p of [...this.capturados.eu, ...this.capturados.ia]) if (p === id) n--;
     return n;
   }
-  get teto() { return this.avancou('Source Drill', 3) ? 30 : 20; }
+  get teto() { return this.meuAvanco('Brawnen', 'Source Drill', 3) ? 30 : 20; }
   avancou(estrutura, n) { return this.avancos.has(estrutura + n); }
+  /** Um avanço meu, dizendo a facção: há construções com o mesmo nome em facções diferentes. */
+  meuAvanco(faccao, estrutura, n) { return this.cen.jogador === faccao && this.avancou(estrutura, n); }
   /** Suas torres de um nome que cumprem uma condição. */
   minhasDe(nome, serve) { return this.spires.filter(s => s.dono === 'eu' && this.face(s).nome === nome && serve(s)); }
   /** As siege towers que alcançam o gate inimigo e as que estão a até `n` hexes dele. */

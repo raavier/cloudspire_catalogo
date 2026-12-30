@@ -8,9 +8,12 @@ export class Movimento extends Combate {
   leva(u) { for (const x of this.unidades) if (x.sobre === u.id) x.h = u.h; }
   /** Elfin: põe os elfinkaze em cima de uma spire ou unidade da IA. */
   pousaEm(s) {
-    const p = this.pecaFaccao('Elfinkaze'); if (!p || !this.tem(s, '# Elfin')) return;
+    const p = this.pecaFaccao('Elfinkaze'); if (!p || this.cen.ia !== 'Heirs' || !this.tem(s, '# Elfin')) return;
     for (let i = 0; i < this.talento(s, '# Elfin').valor && this.noBarracks(p.id) > 0; i++) { this.unidades.push(this.novo(p.id, 0, 'ia', { h: s.h, poleiro: true, roost: this.talento(s, '# Roost').valor, ...(s.spire ? {} : { sobre: s.id }) })); this.diz(`Um elfinkaze pousa em ${this.onde(s)}.`, { h: s.h, k: 'pousa' }); }
   }
+  /** Ganchos dos Heirs: o elfinkaze que você põe em quem entra, e onde ele pousa. */
+  *meuPouso() {}
+  ninhoEm() { return null; }
   /** O que acontece com quem pisa num hex. */
   *aoEntrar(u) {
     if (!this.provocada && u.dono === 'eu' && this.hexes.get(u.h)?.g === 'i' + this.cen.heroi_ia.ilha) { this.provocada = true; if (!this.darb.fora) this.diz(`${this.nome(u)} pisa na ilha ${this.cen.heroi_ia.ilha}: ${this.nome(this.darb)} foi provocada e passa a agir.`, { h: this.darb.h, forte: 1, k: 'provoca', a: this.darb.id }); }
@@ -31,6 +34,7 @@ export class Movimento extends Combate {
       for (const v of vizinhos(h)) {
         if (visto.has(v) || !this.hexes.has(v)) continue;
         if (v === this.gates[u.dono]?.h) { if (heroi && u.dono === 'eu' && !this.fila.eu.includes(u)) saida.push({ fim: v, passos: rota.length + 1, rota: [...rota, { h: v, para: true }], desl, tox, rift }); continue; }
+        const ninho = u.dono === 'eu' && this.tem(u, 'Roost Roam') && this.ninhoEm(v); if (ninho) saida.push({ fim: v, passos: rota.length + 1, rota: [...rota, { h: v, para: true, ninho }], desl, tox: tox + this.toxico(v, u).length, rift });
         const torre = this.spireEm(v); if (torre && !(torre.dono === u.dono && this.tem(u, 'Spire Shot') && !this.hexes.get(v).g.startsWith('f'))) continue;
         const marco = this.marcoEm(v), x = this.unidadeEm(v), segue = (d, passo, dd, rr) => vai(d, [...rota, passo], new Set([...visto, v, d]), dd, tox + this.toxico(d, u).length, rr);
         if (marco) {
@@ -89,15 +93,15 @@ export class Movimento extends Combate {
 
   *anda(u, rota) {
     const trocas = u.trocas || 0, nome = this.nome(u), de = u.h; u.moveu = true;
-    if (this.fila[u.dono].includes(u)) { this.fila[u.dono] = this.fila[u.dono].filter(x => x !== u); this.unidades.push(u); this.diz(`${nome} sai do gate.`, { h: rota[0].h, k: 'sai', q: u.id }); if (u.dono === 'ia') this.pousaEm(u); }
+    if (this.fila[u.dono].includes(u)) { this.fila[u.dono] = this.fila[u.dono].filter(x => x !== u); this.unidades.push(u); this.diz(`${nome} sai do gate.`, { h: rota[0].h, k: 'sai', q: u.id }); if (u.dono === 'ia') this.pousaEm(u); else yield* this.meuPouso(u); }
     for (const p of rota) {
-      const antes = u.h, cav = this.caverna(antes), h = p.tele || p.h, x = this.unidadeEm(h);
+      const antes = u.h, cav = this.caverna(antes), h = p.tele || p.h, x = p.ninho ? null : this.unidadeEm(h);
       if (cav && this.heroi(u)) cav.vida = 1;
       if (h === this.gates[u.dono].h) { this.recolhe(u); return; }
-      u.h = h; u.poleiro = false; u.sobre = null; this.leva(u);
+      u.h = h; u.poleiro = !!p.ninho; u.sobre = p.ninho && !p.ninho.spire ? p.ninho.id : null; if (p.ninho) u.roost = this.talento(p.ninho, '# Roost').valor; this.leva(u);
       if (x && x !== u) {
         if (p.tele) { this.diz(`${nome} sai do gateport em cima de ${this.nome(x)}.`, { h }); x.grupo = []; yield* this.derrota(x, { lado: u.dono, u }); }
-        else yield* this.desloca(x, antes, u);
+        else { yield* this.desloca(x, antes, u); if (this.config.revisao >= 5) for (let y; (y = this.unidades.find(y => y !== u && y.h === h && !y.poleiro));) yield* this.desloca(y, antes, u); }
       }
       const c = this.caverna(h); if (c && p.para) yield* this.passagem(u, c);
       yield* this.aoEntrar(u);
@@ -151,10 +155,11 @@ export class Movimento extends Combate {
       if (u.dono === 'eu' && this.tem(u, 'Unruly')) {
         const quer = { 'não move': 'não anda neste turno, mas pode atacar', 'não ataca': 'anda, mas não ataca neste turno', 'sem efeito': 'anda e ataca normalmente' }, rola = () => { const r = this.rola(this.dadoForsaken, 'o resultado do dado forsaken'); this.diz(`Dado forsaken: ${r}. ${this.nome(u)} ${quer[r]}.`, { h: u.h, k: 'dado', q: u.id }); return r; };
         let r = rola(); const bom = r === 'sem efeito';
-        if (this.avancou('Honor Pit', 3) && (yield* this.confirma(`O dado forsaken deu "${r}": ${this.nome(u)} ${quer[r]}. Rolar de novo?`, 'Rolar de novo', bom ? 'Aceitar (recomendado)' : 'Aceitar', { hex: u.h, avisos: [bom ? { t: 'Este já é o melhor resultado: rolar de novo só pode igualar ou piorar.', tom: 'bom' } : { t: 'Vale o segundo resultado, mesmo que seja pior. Em 1 de cada 3 vezes sai "sem efeito", o melhor.' }] }))) r = rola();
+        if (this.meuAvanco('Brawnen', 'Honor Pit', 3) && (yield* this.confirma(`O dado forsaken deu "${r}": ${this.nome(u)} ${quer[r]}. Rolar de novo?`, 'Rolar de novo', bom ? 'Aceitar (recomendado)' : 'Aceitar', { hex: u.h, avisos: [bom ? { t: 'Este já é o melhor resultado: rolar de novo só pode igualar ou piorar.', tom: 'bom' } : { t: 'Vale o segundo resultado, mesmo que seja pior. Em 1 de cada 3 vezes sai "sem efeito", o melhor.' }] }))) r = rola();
         if (r === 'não move') { u.moveu = true; u.parado = true; return; } if (r === 'não ataca') u.semAtaque = true;
       }
     }
+    if (!naFila && u.dono === 'ia') { yield* this.builderIA(u); if (mudou()) return; }
     if (u.dono === 'ia' && this.tem(u, 'Rooted') && !naFila) {
       if (!u.preso && this.spires.some(s => vizinhos(u.h).includes(s.h)) && this.alvos(u).some(t => t.dano > 0)) { u.preso = true; this.diz(`${this.nome(u)} fica parado: Rooted.`, { h: u.h }); return; }
       if (this.destinosMinion(u).deve) u.preso = false;
@@ -166,7 +171,7 @@ export class Movimento extends Combate {
     if (o?.c) yield* this.anda(u, o.c.rota);
     if (mudou() || this.fila[u.dono].includes(u)) return;
     if (antes) for (const x of perto().filter(x => !antes.includes(x) && !(x.dono !== 'neutro' && this.fogueira[x.dono] && this.heroi(x)))) { this.diz(`Impale de ${this.nome(u)}.`, { h: x.h, de: u.h }); yield* this.fere(x, 1, { lado: u.dono, u }); }
-    if (mudou()) return; if (u.dono === 'ia') return yield* this.improveIA(u);
+    if (mudou()) return; if (u.dono === 'ia') { yield* this.builderIA(u); return mudou() ? undefined : yield* this.improveIA(u); }
     yield* this.builder(u, 'depois'); if (mudou()) return;
     if (this.tem(u, 'Improve')) yield* this.improve(u);
   }
@@ -182,6 +187,12 @@ export class Movimento extends Combate {
     const o = yield* this.escolhe(`Builder: ${this.nome(u)} constrói ${quando === 'antes' ? 'antes' : 'depois'} de se mover?`, [...ops, { texto: 'Agora não', passa: true }]);
     if (o.passa) return;
     if (o.faz === 'constroi') yield* this.poeSpire(plat.id, 0, o.hex); else if (o.faz === 'promove') { o.s.lado = 1; this.diz(`${this.onde(o.s)} foi promovida.`, { h: o.hex, eu: 1 }); } else yield* this.melhoriaGratis(o.s);
+    if (this.face(u).promovido) { u.lado = 0; u.usou.builder = true; this.diz(`${this.nome(u)} volta ao lado básico.`, { h: u.h }); } else { this.diz(`${this.nome(u)} volta ao barracks.`, { h: u.h }); this.sai(u); }
+  }
+  /** Builder da IA: ao lado de um Source well livre, constrói uma dispatch platform, antes ou depois de andar. */
+  *builderIA(u) {
+    if (!this.tem(u, 'Builder') || u.usou.builder) return; const v = vizinhos(u.h), p = this.pecaFaccao('Dispatch Platform'), l = this.wells('ia').filter(h => v.includes(h)); if (!p || !l.length || this.noBarracks(p.id) <= 0) return;
+    const o = yield* this.escolhe(`Builder: ${this.nome(u)} constrói Dispatch Platform em qual Source well?`, l.map(h => ({ texto: nomeHex(h), hex: h }))); yield* this.poeSpire(p.id, 0, o.hex, 'ia', MELHORIAS.flatMap(m => Array(p.lados[0].melhorias[m] || 0).fill(m)));
     if (this.face(u).promovido) { u.lado = 0; u.usou.builder = true; this.diz(`${this.nome(u)} volta ao lado básico.`, { h: u.h }); } else { this.diz(`${this.nome(u)} volta ao barracks.`, { h: u.h }); this.sai(u); }
   }
   /** Improve da IA: uma vez por wave, põe um ataque embaixo de uma spire ao lado. */
@@ -265,11 +276,21 @@ export class Movimento extends Combate {
   }
   *moveElfin(u) {
     const o = yield* this.escolhe(`Onde ${this.nome(u)} explode?`, this.destinosElfin(u).map(c => ({ texto: nomeHex(c.fim), hex: c.fim, c })), { de: u.h }); if (!o) return;
-    yield* this.anda(u, o.c.rota); if (u.fora) return;
-    const v = vizinhos(u.h); this.diz(`Glidebomb de ${this.onde(u)}: 2 de dano em volta.`, { h: u.h, forte: 1, k: 'bomba', q: u.id }); this.tira(u);
-    for (const x of this.unidades.filter(x => v.includes(x.h) && !(x.dono !== 'neutro' && this.fogueira[x.dono] && this.heroi(x)))) yield* this.fere(x, 2, { lado: 'ia' });
-    for (const s of this.spires.filter(s => v.includes(s.h))) yield* this.fereSpire(s, 2, { lado: 'ia' });
-    for (const g of ['eu', 'ia']) if (v.includes(this.gate(g))) yield* this.fereGate(g, 2);
+    yield* this.anda(u, o.c.rota); if (!u.fora) yield* this.explode(u);
+  }
+  /** Uma torre inimiga caiu com Glidebomb. Onde o cenário manda, o elfinkaze sai do jogo e um architect entra na pilha deles. */
+  bombaDerrubou(u, n) {
+    this.bombas += n; const o = this.cen.objetivos.find(o => o.op === 'bomba'); if (o && this.bombas >= o.n) this.cumpre('bomba'); if (!this.cen.bomba_gasta) return;
+    this.removidos.set(u.peca, (this.removidos.get(u.peca) || 0) + 1); this.diz('Esse elfinkaze sai do jogo até o fim do cenário.', { eu: 1 });
+    const p = this.pecaFaccao(this.cen.bomba_gasta); for (let i = 0; i < n && this.noBarracks(p.id) > 0; i++) { this.fila.ia.push(this.novo(p.id, 0, 'ia')); this.diz(`${p.lados[0].nome} entra embaixo do deployment stack ${this.de('ia')}.`, { h: this.gate('ia') }); }
+  }
+  alvosDaBomba(v) { return this.unidades.filter(x => v.includes(x.h) && !(x.dono !== 'neutro' && this.fogueira[x.dono] && this.heroi(x))); }
+  *explode(u) {
+    const v = vizinhos(u.h), autor = { lado: u.dono, bomba: true }; this.diz(`Glidebomb de ${this.onde(u)}: 2 de dano em volta.`, { h: u.h, forte: 1, k: 'bomba', q: u.id }); this.tira(u);
+    for (const x of this.alvosDaBomba(v)) yield* this.fere(x, 2, autor);
+    for (const s of this.spires.filter(s => v.includes(s.h))) yield* this.fereSpire(s, 2, autor);
+    for (const g of ['eu', 'ia']) if (v.includes(this.gate(g))) { yield* this.fereGate(g, 2); if (g === 'ia' && u.dono === 'eu' && this.gates.ia.vida <= 0) this.cumpre('gate_bomba', ''); }
+    if (autor.derrubou && u.dono === 'eu') this.bombaDerrubou(u, autor.derrubou);
     this.confereGates();
   }
 }

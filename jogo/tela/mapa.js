@@ -22,7 +22,7 @@ function fundo() {
   const corta = (id, hs, e) => sv('g', {}, sv('clipPath', { id }, hs.map(h => sv('polygon', { points: HEX, transform: em(h) + ' scale(1.01)' }))), sv('g', { 'clip-path': `url(#${id})` }, e));
   for (const i of J.ilhas) { const f = C.ilhas.find(x => x.numero === i.n); l.push(corta('ci' + i.n, hexesDaIlha(f, i.c, i.r, i.giro).map(x => x[0]), img(f.img, 'm', { x: -4 * R, y: -4 * H, width: 8 * R, height: 8 * H, preserveAspectRatio: 'none', transform: `translate(${i.c * 1.5 * R} ${i.r * H}) rotate(${i.giro * 60})` }))); }
   for (const t of P.camadas) { const p = t.hexes.map(xy), x = p.reduce((s, a) => s + a[0], 0) / 3, y = p.reduce((s, a) => s + a[1], 0) / 3, q = p[t.giro]; l.push(corta('ct' + t.terra, t.hexes, img(P.terra(t.terra).img, 'm', { width: 1366, height: 1400, transform: `translate(${x} ${y}) rotate(${Math.atan2(q[1] - y, q[0] - x) * 180 / Math.PI + 90}) scale(${R / 343}) translate(-685 -793)` }))); }
-  for (const h of P.posto) l.push(hexagono(h, 'posto'));
+  for (const h of P.posto) l.push(hexagono(h, 'posto')); if (P.area.h) l.push(hexagono(P.area.h, 'posto'));
   return l;
 }
 
@@ -49,6 +49,7 @@ function por(vivos, id, h, classe, assina, faz, desl = [0, 0]) {
 const atras = d => { const [c, r] = gira(0, 2, frente(P.cen.gates[d])); return [c * 1.5 * R * .56, r * H * .56]; };
 function fichas() {
   const vivos = new Set(), poe = (x, h, o = {}) => { const mais = (x.grupo?.length || 0) + (o.mais || 0), r = o.r || RF; por(vivos, x.id, h, `ficha-m ${x.dono} ${o.classe || ''}`, [x.peca, x.lado, x.vida, x.melhorias, P.face(x).ataque, mais, r, x.item].join(), () => corpo(x, { r, mais }), o.d); };
+  if (E.area[0]) poe(E.area[0], E.area[0].h, { classe: 'visto' });
   for (const m of E.marcos) if (m.aberto || m.visto) poe(m, m.h, { classe: m.aberto ? '' : 'visto' }); else por(vivos, m.id, m.h, 'ficha-m neutro', 'fechado', () => [sv('circle', { r: 56, class: 'fechado' }), sv('text', { y: 2, class: 'duvida' }, '?')]);
   for (const s of E.spires) poe(s, s.h);
   for (const u of E.unidades) if (u.h) poe(u, u.h, u.poleiro ? { r: 36, d: [-54, -50] } : E.spires.some(s => s.h === u.h) ? { r: 36, d: [54, -50] } : {});

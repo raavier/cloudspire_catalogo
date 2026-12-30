@@ -30,8 +30,8 @@ export function daEstrutura(d, e, clica) {
 /** O tabuleiro inteiro, com os comprados em cima. */
 export function doTabuleiro(d) {
   const F = faccao(d), tem = e => e.avancos.some(a => situacao(d, e, a) === 'tem'), l = [...F.estruturas].sort((a, b) => tem(b) - tem(a)), n = quantos(d);
-  return el('div', { class: 'tabu ' + d }, el('h3', {}, `Tabuleiro ${d === 'eu' ? 'da' : 'dos'} ${F.nome}`),
-    el('p', {}, d === 'ia' ? n ? `${n} avanço${n > 1 ? 's' : ''} valendo, com ✓. Os ${F.nome} não compram: recebem os que o cenário manda, nas waves marcadas.` : P.cen.waves.some(w => w.construcao?.some(c => c.op === 'avanco')) ? `Os ${F.nome} ainda não têm avanços. O cenário dá alguns a eles; veja quais em Waves do cenário.` : `Neste cenário os ${F.nome} não têm nenhum avanço, então nada abaixo está valendo. O que eles fazem vem das torres e das unidades.` : n ? `${n} avanço${n > 1 ? 's' : ''} valendo, com ✓. Os outros se compram na fase Build, um nível de cada vez.` : 'Nenhum avanço ainda. Eles se compram na fase Build, um nível de cada vez.'),
+  return el('div', { class: 'tabu ' + d }, el('h3', {}, `Tabuleiro ${P.de(d)}`),
+    el('p', {}, d === 'ia' ? n ? `${n} avanço${n > 1 ? 's' : ''} valendo, com ✓. ${P.os('ia')} não compram: recebem os que o cenário manda, nas waves marcadas.` : P.cen.waves.some(w => w.construcao?.some(c => c.op === 'avanco')) ? `${P.os('ia')} ainda não têm avanços. O cenário dá alguns a eles; veja quais em Waves do cenário.` : `Neste cenário ${P.os('ia', 1)} não têm nenhum avanço, então nada abaixo está valendo. O que eles fazem vem das torres e das unidades.` : n ? `${n} avanço${n > 1 ? 's' : ''} valendo, com ✓. Os outros se compram na fase Build, um nível de cada vez.` : 'Nenhum avanço ainda. Eles se compram na fase Build, um nível de cada vez.'),
     el('div', { class: 'obras' }, l.map(e => daEstrutura(d, e, p => abre(el('div', {}, el('button', { class: 'volta', onclick: () => abre(doTabuleiro(d)) }, '← Voltar ao tabuleiro'), lados(p, d)))))));
 }
 /** Resumo para o painel: o que está valendo, com o efeito ao passar o mouse; abre o tabuleiro. */
@@ -48,4 +48,4 @@ export function marcas(d) {
   });
 }
 /** A ficha de uma construção tocada no mapa ("eu:Assembly"). */
-export function daMarca(t) { const [d, n] = t.split(':'), e = faccao(d).estruturas.find(e => e.nome === n); return el('div', { class: 'tabu ' + d }, d === 'ia' && !e.avancos.some(a => situacao(d, e, a) === 'tem') && el('p', {}, `Agora os ${dono(d)} não têm este avanço.`), daEstrutura(d, e)); }
+export function daMarca(t) { const [d, n] = t.split(':'), e = faccao(d).estruturas.find(e => e.nome === n); return el('div', { class: 'tabu ' + d }, d === 'ia' && !e.avancos.some(a => situacao(d, e, a) === 'tem') && el('p', {}, `Agora ${P.os(d, 1)} não têm este avanço.`), daEstrutura(d, e)); }
