@@ -34,7 +34,7 @@ export class Partida extends Fases {
     } catch (e) { if (e !== FIM) throw e; }
   }
   *montagem() {
-    const C = this.cen, S = structuredClone(C.spires), d = this.d6(), t = C.trocas[d - 1];
+    const C = this.cen, S = structuredClone(C.spires), d = this.d6('a montagem do mapa'), t = C.trocas[d - 1];
     if (t) [S[t[0]].onde, S[t[1]].onde] = [S[t[1]].onde, S[t[0]].onde];
     this.diz(t ? `Set-up: o dado deu ${d}; as spires de ${t[0]} e ${t[1]} trocam de lugar.` : `Set-up: o dado deu ${d}; spires como no mapa.`);
     for (const s of Object.values(S)) { const p = this.pecaFaccao(s.nome); yield* this.poeSpire(p.id, p.lados.findIndex(f => f.nome === s.nome), s.onde, 'ia', s.pilha); }
@@ -44,7 +44,7 @@ export class Partida extends Fases {
     const poe = (h, id) => { this.marcos.push({ id: ++this.contador, peca: id, lado: 0, h, aberto: false, dono: 'neutro', melhorias: [] }); wells.splice(wells.indexOf(h), 1); };
     for (const l of ['eu', 'ia']) { const m = Math.min(...wells.map(h => this.dist(this.gate(l), h))); if (wells.length) poe(wells.find(h => this.dist(this.gate(l), h) === m), pant.pop()); }
     const resto = this.embaralha([...pant, ...L.filter(p => p.terreno_landmark !== 'pântano').map(p => p.id)]); for (const h of [...wells]) poe(h, resto.pop());
-    this.viraMercado(); this.trava();
+    this.viraMercado(); this.trava('a montagem do mapa');
   }
   *umaWave(w) {
     const x = this.cen.waves[w], em = f => { this.fase = f; this.vez = null; };
@@ -62,7 +62,7 @@ export class Partida extends Fases {
     } catch (e) { if (e !== WAVE) throw e; }
     this.diz(`Fim da wave ${w + 1}.`, { forte: 1, k: 'fimwave' }); em('Fim da wave'); yield* this.fimDaWave();
   }
-  *evento() { const d = this.eventoSabido || this.d6(); this.eventoSabido = null; const e = this.cen.evento[Math.floor((d - 1) / 2)]; this.diz(`Dado de evento: ${d}. ${e.texto}`, { forte: 1, k: 'evento', d }); if (e.op === 'melhora_heroi') { if (!this.darb.fora) this.darb.melhorias.push(e.tipo); } else if (e.op === 'melhora_spires') yield* this.melhoraIA(e.n, e.tipo); else this.reforco = e.unidade; }
+  *evento() { const d = this.eventoSabido || this.d6('o dado de evento da wave'); this.eventoSabido = null; const e = this.cen.evento[Math.floor((d - 1) / 2)]; this.diz(`Dado de evento: ${d}. ${e.texto}`, { forte: 1, k: 'evento', d }); if (e.op === 'melhora_heroi') { if (!this.darb.fora) this.darb.melhorias.push(e.tipo); } else if (e.op === 'melhora_spires') yield* this.melhoraIA(e.n, e.tipo); else this.reforco = e.unidade; }
   pousaElfins() {
     const p = this.pecaFaccao('Elfinkaze');
     for (const s of this.spires.filter(s => s.dono === 'ia' && this.tem(s, '# Elfin'))) for (let i = 0; i < this.talento(s, '# Elfin').valor && this.noBarracks(p.id) > 0; i++) { this.unidades.push(this.novo(p.id, 0, 'ia', { h: s.h, poleiro: true, roost: this.talento(s, '# Roost').valor })); this.diz(`Um elfinkaze pousa em ${this.onde(s)}.`, { h: s.h, k: 'pousa' }); }
@@ -153,10 +153,10 @@ export class Partida extends Fases {
   *exploracao() {
     const vistos = new Set();
     for (;;) {
-      const minhas = this.ativas('eu'), ops = this.marcos.filter(m => !m.aberto && !vistos.has(m) && minhas.some(u => vizinhos(m.h).includes(u.h))).map(m => ({ texto: `Olhar o landmark de ${nomeHex(m.h)} (${this.peca(m.peca).terreno_landmark})`, hex: m.h, m }));
+      const minhas = this.ativas('eu'), ops = this.marcos.filter(m => !m.aberto && !vistos.has(m) && minhas.some(u => vizinhos(m.h).includes(u.h))).map(m => ({ texto: m.visto ? `Olhar de novo o landmark de ${nomeHex(m.h)} (${this.nome(m)})` : `Olhar o landmark de ${nomeHex(m.h)} (${this.peca(m.peca).terreno_landmark})`, hex: m.h, m }));
       if (!ops.length) return;
       const o = yield* this.escolhe('Exploração: olhar um landmark?', [...ops, { texto: 'Não explorar', passa: true }]); if (o.passa) return;
-      const m = o.m; vistos.add(m); m.visto = true; this.trava();
+      const m = o.m; vistos.add(m); if (!m.visto) this.trava(`o landmark de ${nomeHex(m.h)}`); m.visto = true;
       if (this.tem(m, 'Foreboding')) this.diz(`${this.nome(m)} tem Foreboding: precisa ser revelado.`, { h: m.h });
       else if (!(yield* this.confirma(`É ${this.nome(m)}. Revelar?`, 'Revelar', 'Deixar fechado', { peca: m.peca, hex: m.h }))) continue;
       yield* this.revela(m); this.confereWave();
@@ -200,9 +200,9 @@ export class Partida extends Fases {
       }
       for (const s of this.minhasSpires()) if (this.tem(s, 'Raze') && !s.usou.raze && this.conta(s, 'ataque')) { const a = this.alvosRaze(s); if (a.length) l.push({ texto: `Raze: ${this.onde(s)} atira numa spire ou no gate`, hex: s.h, *faz() { yield* eu.raze(s, a); } }); }
       if (this.avancou('Stronghold', 1) && !this.artilhariaGasta) l.push({ texto: 'Rolar o dado de artilharia', *faz() { yield* eu.artilharia(); } });
-      for (const s of this.minhasSpires()) if (this.tem(s, 'Lookout #') && !s.usou.olhou) { const n = this.talento(s, 'Lookout #').valor, a = this.marcos.filter(m => !m.aberto && !m.visto && this.dist(s.h, m.h) <= n); if (a.length) l.push({ texto: `Lookout: olhar os landmarks a até ${n} hexes`, *faz() { eu.trava(); s.usou.olhou = true; for (const m of a) { m.visto = true; eu.diz(`Em ${nomeHex(m.h)} há ${eu.nome(m)}.`, { h: m.h }); } } }); }
+      for (const s of this.minhasSpires()) if (this.tem(s, 'Lookout #') && !s.usou.olhou) { const n = this.talento(s, 'Lookout #').valor, a = this.marcos.filter(m => !m.aberto && !m.visto && this.dist(s.h, m.h) <= n); if (a.length) l.push({ texto: `Lookout: olhar os landmarks a até ${n} hexes`, *faz() { eu.trava('os landmarks que a torre alcança'); s.usou.olhou = true; for (const m of a) { m.visto = true; eu.diz(`Em ${nomeHex(m.h)} há ${eu.nome(m)}.`, { h: m.h }); } } }); }
       rel('Ashen', this.unidades.length, function* (id) { const o = yield* escolhe('+2 de vida em qual unidade?', eu.unidades.map(u => ({ texto: eu.onde(u), hex: u.h, u }))); if (o.u) { usa(id); o.u.vida += 2; } });
-      rel('Ball', this.wave < this.cen.waves.length && !this.eventoSabido, function* () { eu.eventoSabido = eu.d6(); eu.diz(`O dado de evento da próxima wave deu ${eu.eventoSabido}. ${eu.cen.evento[Math.floor((eu.eventoSabido - 1) / 2)].texto}`, { eu: 1 }); });
+      rel('Ball', this.wave < this.cen.waves.length && !this.eventoSabido, function* () { eu.eventoSabido = eu.d6('o dado de evento da próxima wave'); eu.diz(`O dado de evento da próxima wave deu ${eu.eventoSabido}. ${eu.cen.evento[Math.floor((eu.eventoSabido - 1) / 2)].texto}`, { eu: 1 }); });
       rel('Espionage', this.spires.some(s => s.melhorias.length > 1), function* (id) {
         const a = yield* escolhe('Tirar uma melhoria de qual spire?', eu.spires.filter(s => s.melhorias.length > 1).map(s => ({ texto: `${eu.onde(s)}: ${s.melhorias.join(', ')}`, hex: s.h, s }))); if (!a.s) return;
         const m = yield* eu.escolhe('Qual melhoria?', [...new Set(a.s.melhorias)].map(m => ({ texto: m, melhoria: m }))), b = yield* eu.escolhe('Pôr embaixo de qual spire?', eu.spires.filter(s => s !== a.s).map(s => ({ texto: eu.onde(s), hex: s.h, s })));
@@ -233,7 +233,7 @@ export class Partida extends Fases {
     yield* this.fereGate('ia', n); this.confereGates(); yield* this.tiraMelhoria(s, {});
   }
   *artilharia() {
-    const f = this.facesDe('Artillery'), a = +this.rola(f), o = yield* this.escolhe(`O primeiro dado deu ${a}. Ele é o alcance ou o impacto?`, [{ texto: 'Alcance', alcance: true }, { texto: 'Impacto' }]), b = +this.rola(f), r = o.alcance ? a : b, n = o.alcance ? b : a;
+    const f = this.facesDe('Artillery'), a = +this.rola(f, 'o resultado do dado artillery'), o = yield* this.escolhe(`O primeiro dado deu ${a}. Ele é o alcance ou o impacto?`, [{ texto: 'Alcance', alcance: true }, { texto: 'Impacto' }]), b = +this.rola(f, 'o segundo dado artillery'), r = o.alcance ? a : b, n = o.alcance ? b : a;
     this.artilhariaGasta = true; this.avancos.delete('Stronghold1'); this.diz(`Artilharia: alcance ${r}, impacto ${n}.`, { eu: 1, forte: 1, k: 'dado' });
     const g = this.gate('eu'), l = [...this.unidades.filter(u => u.dono !== 'eu'), ...this.spires.filter(s => s.dono === 'ia')].filter(x => this.dist(g, x.h) <= r).map(x => ({ texto: this.onde(x), hex: x.h, x }));
     const t = yield* this.escolhe('Em quem?', [...l, { texto: 'Em ninguém', passa: true }]); if (!t.x) return;

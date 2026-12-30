@@ -10,8 +10,8 @@ import * as K from './tela/cartao.js';
 import * as T from './tela/tabuleiro.js';
 import * as U from './tela/unidades.js';
 
-const VERSAO = 1, GUARDA = 'cs_partida', MELHOR = 'cs_melhor', RITMO = 'cs_ritmo';
-let C, P, E, tecla = null, foco = null, filme = null, ultimo = null, abertas = new Set(localStorage.getItem('cs_ritmo') === 'direto' ? ['novas'] : []);
+const VERSAO = 1, GUARDA = 'cs_partida', MELHOR = 'cs_melhor', RITMO = 'cs_ritmo', AVISO = 'cs_aviso';
+let C, P, E, tecla = null, foco = null, filme = null, ultimo = null, pendente = null, abertas = new Set(localStorage.getItem('cs_ritmo') === 'direto' ? ['novas'] : []);
 
 // ---- guardar no aparelho
 const chave = k => k + ':' + S.login;
@@ -30,7 +30,7 @@ function inicio(nota) {
 function sobre() { const J = cenario(), l = x => el('ul', {}, x.map(t => el('li', {}, t))); return el('details', {}, el('summary', {}, 'Objetivos e regras do cenário'), el('h3', {}, 'Vencer: ao menos um'), l(J.objetivos.map(o => o.texto)), el('h3', {}, 'Perder'), l(J.derrota), el('h3', {}, 'Regras'), l(J.regras), el('h3', {}, 'Dado de evento'), l(J.evento.map((e, i) => `${i * 2 + 1}–${i * 2 + 2}: ${e.texto}`)), el('h3', {}, 'Waves'), l(J.waves.map((_, i) => textoWave(i)))); }
 const textoWave = i => { const J = cenario(), w = J.waves[i]; return `${i + 1}: começa ${w.primeiro === 'eu' ? J.jogador : J.ia}; ${w.cp} CP${w.extra ? ' e um ' + w.extra.replace('*', '★') + ' de graça' : ''}; ${J.ia}: ${w.ia.map(g => g.length > 1 ? `[${g.join(', ')}]` : g[0]).join(', ').replaceAll('*', '★')}.`; };
 function continua(g) { try { if (g.v !== VERSAO) throw 0; P = new PartidaFilmada(C, g.config, g.respostas); } catch { localStorage.removeItem(chave(GUARDA)); return inicio('O jogo mudou desde aquela partida, e ela não pode mais ser continuada.'); } abre(); }
-function abre() { $('#vInicio').hidden = true; $('#vJogo').hidden = false; ultimo = null; foco = null; K.usa(P, C); T.usa(P, C, mostraCorpo); U.usa(P, C, mostraCorpo); M.prepara(P, C, { toca: tocaHex, sobre: sobreHex, ficha: fichaDoHex }); E = retrato(P); M.mostra(E); M.enquadra(); desenha(); M.foca(alvosDoPedido().length ? alvosDoPedido() : [heroiEm()], true); }
+function abre() { $('#vInicio').hidden = true; $('#vJogo').hidden = false; ultimo = null; foco = null; pendente = null; K.usa(P, C); T.usa(P, C, mostraCorpo); U.usa(P, C, mostraCorpo); M.prepara(P, C, { toca: tocaHex, sobre: sobreHex, ficha: fichaDoHex }); E = retrato(P); M.mostra(E); M.enquadra(); desenha(); M.foca(alvosDoPedido().length ? alvosDoPedido() : [heroiEm()], true); }
 const heroiEm = () => P.unidades.find(u => u.dono === 'eu' && P.heroi(u))?.h || P.gate('eu'), alvosDoPedido = () => [...new Set(P.pedido?.opcoes.flatMap(o => [o.hex, o.de]).filter(Boolean) || [])];
 
 // ---- cenas: o que aconteceu, um passo de cada vez
@@ -71,7 +71,7 @@ function painelCena() {
   const c = filme.l[filme.i], quem = c.vez ? `Turno ${c.vez === 'eu' ? 'da ' + P.cen.jogador : 'dos ' + P.cen.ia}` : `Wave ${Math.max(1, c.passos[0].E.wave)}`, n = filme.l.length, semRevide = c.tipo === 'luta' && (gateDe(c.passos[0].a) || fichaDa(c, c.passos[0].a)?.spire), pq = semRevide ? (gateDe(c.passos[0].a) ? null : 'Torre não revida. Cada golpe tira a melhoria de baixo; sem nenhuma, ela cai.') : PORQUE[c.tipo]?.[c.dono] || (c.tipo === 'wave' && cenario().waves[c.passos[0].E.wave - 1] ? 'Wave ' + textoWave(c.passos[0].E.wave - 1) : null); filme.pronta = false;
   const darb = c.tipo === 'mov' && c.dono === 'ia' && c.passos.some(e => e.k === 'anda' && P.heroi(fichaDa(c, e.q)));
   const cena = el('div', { id: 'cena', class: `${c.vez || ''} t-${c.tipo}` }, el('p', { class: 'olho' }, quem, el('span', {}, `${filme.i + 1} de ${n}`)), el('h2', { 'aria-live': 'polite' }, tituloDa(c)), el('ol', { class: 'rola' }, c.passos.map((e, i) => linhaCena(c, e, i))), pq && el('p', { class: 'porque' }, pq, darb && ` ${P.cen.heroi_ia.nome} vai atrás do seu herói.`),
-    el('div', { class: 'cont' }, el('button', { class: 'pri', id: 'segue', onclick: adiante }, 'Continuar', el('kbd', {}, 'espaço')), n - filme.i > 1 && el('button', { onclick: acabou }, 'Pular tudo')), seletor());
+    el('div', { class: 'cont' }, el('button', { class: 'pri', id: 'segue', onclick: adiante }, 'Continuar', el('kbd', {}, 'espaço')), n - filme.i > 1 && el('button', { onclick: acabou }, 'Pular tudo'), !filme.revendo && P.podeDesfazer && botaoVolta()), seletor());
   $('#painel').classList.add('em-cena'); poe($('#quadro'), cena); $('#painel').scrollTop = 0; topo(); forcas(); poe($('#faixa'), el('b', {}, tituloDa(c)), el('span', {}, matchMedia('(hover:hover)').matches ? 'clique no mapa para continuar' : 'toque para continuar')); $('#faixa').hidden = false; $('#faixa').className = c.dono;
 }
 function seletor() { const r = ritmo(); return el('div', { class: 'ritmo', role: 'group', 'aria-label': 'Ritmo do jogo' }, [['passo', 'Passo a passo'], ['auto', 'Automático'], ['direto', 'Sem cenas']].map(([v, t]) => el('button', { 'aria-pressed': String(r === v), onclick() { localStorage.setItem(RITMO, v); if (v === 'direto') abertas.add('novas'); if (!filme) return desenha(); if (v === 'direto') return acabou(); $('.ritmo').replaceWith(seletor()); if (filme.b >= filme.l[filme.i].passos.length) { clearTimeout(filme.relogio); if (v === 'auto') filme.relogio = setTimeout(proxima, 900); } } }, t))); }
@@ -89,7 +89,7 @@ function folha(corpo, botoes, hs = [], x) { K.some(); const f = $('#folha'); poe
 const mostraCorpo = x => { if (innerWidth < 860) folha(x); else dialogo(x); };
 function tocaHex(h, dedo, t) {
   if (filme) return adiante(); if (t) return mostraCorpo(T.doTabuleiro(t.split(':')[0])); if (!h) return fechaFolha();
-  const is = P.pedido?.opcoes.flatMap((o, i) => o.hex === h ? [i] : []) || [];
+  const is = pendente ? [] : P.pedido?.opcoes.flatMap((o, i) => o.hex === h ? [i] : []) || [];
   if (dedo) return folha(K.doHex(E, h), is.map((i, k) => el('button', { class: k ? '' : 'pri', onclick: () => responde(i) }, verbo(P.pedido.opcoes[i]))), [h], K.principal(E, h));
   if (is.length === 1) responde(is[0]); else if (is.length) { foco = h; desenha(); } else fichaDoHex(h);
 }
@@ -100,9 +100,10 @@ const verbo = o => o.texto === nomeHex(o.hex) ? (/Para onde vai|está sem avanç
   document.addEventListener('pointerout', e => { if (e.pointerType === 'mouse' && P && E && acha1(e)) { K.some(); M.raio(null); M.acende([]); } });
   document.addEventListener('keyup', e => { if (e.key === tecla) e.preventDefault(); tecla = null; }); // sem isto, soltar o espaço apertaria também o botão com foco
   document.addEventListener('keydown', e => {
+    if (P && !$('#dlg').open && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); if (!e.repeat) volta(); return; }
     if (!P || $('#dlg').open || e.ctrlKey || e.metaKey || e.altKey) return;
     if (filme) { if ([' ', 'Enter', 'ArrowRight'].includes(e.key)) { e.preventDefault(); tecla = e.key; if (!e.repeat) adiante(); } else if (e.key === 'Escape') acabou(); return; }
-    if (e.key === 'Escape') { fechaFolha(); if (foco) { foco = null; desenha(); } } else if (/^[1-9]$/.test(e.key)) $(`#ops [data-n="${e.key}"]`)?.click();
+    if (e.key === 'Escape') { fechaFolha(); if (pendente) cancela(); else if (foco) { foco = null; desenha(); } } else if (/^[1-9]$/.test(e.key)) $(`#ops [data-n="${e.key}"]`)?.click();
   });
 }
 
@@ -129,8 +130,13 @@ function painel() {
     ops.append(...resto.map(([o, i]) => botao(o, i, ++n))); if (foco) ops.append(el('button', { class: 'opc passa', onclick() { foco = null; desenha(); } }, 'Ver todas as opções')); M.opcoes(q.opcoes);
   }
   if (P.fim) M.opcoes([]);
-  if (P.podeDesfazer && !P.fim) pe.append(el('button', { onclick() { P.desfazer(); P.marcaLog = P.log.length; foco = null; ultimo = null; guarda(); acabou(); } }, '↶ Desfazer')); if (ultimo?.length) pe.append(el('button', { onclick: () => toca(ultimo, true) }, '↺ Rever as cenas'));
-  poe($('#quadro'), el('div', { class: 'caixa' + (P.vez === 'ia' ? ' ia' : '') }, el('p', { class: 'olho' }, vezDe), pergunta, extra, ops, pe), el('details', { id: 'novas', open: abertas.has('novas'), ontoggle: lembra('novas') }, el('summary', {}, 'O que acabou de acontecer'), novas.length ? el('ol', {}, doNovo(novas).map(linha)) : el('p', { class: 'peq' }, 'Nada ainda.')));
+  if (pendente) {
+    const o = q.opcoes[pendente.i]; pergunta.textContent = 'Confirma esta escolha?'; M.opcoes([]); M.acende([o.de, o.hex].filter(Boolean)); poe(extra, el('p', {}, q.texto, ' ', el('b', {}, o.texto)), el('p', { class: 'novidade' }, icone('estrela'), el('span', {}, 'Algo novo vai aparecer: ', el('b', {}, pendente.oque), '. Depois disso não dá mais para voltar.')));
+    poe(ops, el('button', { class: 'opc confirma', 'data-n': 1, onclick: () => responde(pendente.i, true) }, el('span', { class: 'n' }, '1'), el('span', { class: 'tx' }, 'Confirmar')), el('button', { class: 'opc passa', 'data-n': 2, onclick: cancela }, el('span', { class: 'n' }, '2'), el('span', { class: 'tx' }, 'Cancelar e escolher de novo')), caixaAviso());
+    poe($('#faixa'), el('b', {}, 'Confirme no painel')); $('#faixa').hidden = false; $('#faixa').className = '';
+  }
+  if (!pendente && !P.podeDesfazer && P.respostas.length && P.novidade) pe.append(el('p', { class: 'peq' }, `Daqui não dá para voltar, porque já apareceu: ${P.novidade}.`)); if (ultimo?.length && !pendente) pe.append(el('button', { onclick: () => toca(ultimo, true) }, '↺ Rever as cenas'));
+  poe($('#quadro'), el('div', { class: 'caixa' + (P.vez === 'ia' ? ' ia' : '') }, el('div', { class: 'cab' }, el('p', { class: 'olho' }, vezDe), !pendente && P.respostas.length > 0 && botaoVolta()), pergunta, extra, ops, pe), el('details', { id: 'novas', open: abertas.has('novas'), ontoggle: lembra('novas') }, el('summary', {}, 'O que acabou de acontecer'), novas.length ? el('ol', {}, doNovo(novas).map(linha)) : el('p', { class: 'peq' }, 'Nada ainda.')));
 }
 const lembra = k => function () { if (this.open) abertas.add(k); else abertas.delete(k); };
 /** Quem está em jogo e quem ainda vem, dos dois lados. */
@@ -149,7 +155,7 @@ function mesa() {
     dobra('jogo', 'Torres e landmarks', el('div', { class: 'fichas' }, [...P.spires, ...P.marcos.filter(m => m.aberto)].map(f))),
     dobra('meu', 'O que é seu', el('div', { class: 'fichas' }, P.casa && f(P.casa), P.meus.map(p)), P.terras.map(t => el('p', {}, `Earthscape ${P.terra(t).numero} por colocar.`)), [...P.minhasReliquias, ...P.ativasReliquias].map(id => el('div', { class: 'tal' }, el('b', {}, P.carta(id).nome), el('p', {}, cartaPt(id)))), av.map(([e, a]) => el('div', { class: 'tal' }, el('b', {}, `${e.nome}: ${a.nome}`), el('p', {}, rico(a.pt || a.texto)))), !P.casa && !P.meus.length && !P.terras.length && !P.minhasReliquias.length && !av.length && el('p', { class: 'peq' }, 'Nada guardado ainda.')),
     dobra('loja', 'Market', el('div', { class: 'fichas' }, P.oferta.map(p)), P.baralhoTerras.length ? el('p', { class: 'peq' }, `Earthscape à venda: ${P.terra(P.baralhoTerras.at(-1)).numero}, por 2 Source.`) : null),
-    Object.assign(sobre(), { open: abertas.has('cen'), ontoggle: lembra('cen') }), dobra('log', 'Diário completo', el('ol', { class: 'diario' }, doNovo(P.log).map(linha))), dobra('ritmo', 'Ritmo do jogo', seletor()));
+    Object.assign(sobre(), { open: abertas.has('cen'), ontoggle: lembra('cen') }), dobra('log', 'Diário completo', el('ol', { class: 'diario' }, doNovo(P.log).map(linha))), dobra('ritmo', 'Ritmo do jogo', seletor(), caixaAviso()));
 }
 function topo() {
   const w = Math.max(1, E.wave), i = FASES.findIndex(f => f[0] === E.fase), m = (c, t, v) => el('span', { class: 'medida ' + c, title: t }, icone(c), el('b', {}, String(v)), el('small', {}, t));
@@ -157,8 +163,14 @@ function topo() {
     el('ol', { class: 'fases' }, FASES.map(([n, t, d], k) => el('li', { class: k === i ? 'agora' : k < i ? 'foi' : null, title: `${n}: ${d}`, 'aria-current': k === i ? 'step' : null }, t))), el('span', { class: 'medidas' }, E.cp != null && m('cp', 'CP', E.cp), m('source', 'Source', `${E.source}/${P.teto}`)));
 }
 function desenha() { K.some(); fechaFolha(); topo(); forcas(); painel(); mesa(); }
-function responde(i) {
-  foco = null; const antes = retrato(P), [, linhas] = filma(() => P.responder(i)); ultimo = cenas(linhas, antes);
+/** Desfaz a última escolha. O motor só deixa enquanto nada novo tiver aparecido. */
+function volta() { if (pendente) return cancela(); if (!P.podeDesfazer) return; P.desfazer(); P.marcaLog = P.log.length; foco = null; ultimo = null; guarda(); acabou(); $('#painel').scrollTop = 0; }
+function cancela() { pendente = null; desenha(); }
+const botaoVolta = () => el('button', { class: 'desfaz', disabled: !P.podeDesfazer, title: P.podeDesfazer ? `Desfaz: ${P.ultima} (Ctrl+Z)` : `Já apareceu: ${P.novidade}`, onclick: volta }, '↶ Voltar', P.podeDesfazer && el('small', {}, P.ultima));
+const avisa = () => localStorage.getItem(AVISO) !== 'nao', caixaAviso = () => el('label', { class: 'avisar' }, Object.assign(el('input', { type: 'checkbox' }), { checked: avisa(), onchange() { localStorage.setItem(AVISO, this.checked ? 'sim' : 'nao'); } }), 'Avisar antes de aparecer algo novo');
+function responde(i, certo) {
+  const oque = !certo && avisa() && P.espia(i); if (oque) { pendente = { i, oque }; desenha(); $('#quadro .caixa').scrollIntoView({ block: 'nearest' }); return; }
+  pendente = null; foco = null; const antes = retrato(P), [, linhas] = filma(() => P.responder(i)); ultimo = cenas(linhas, antes);
   if (P.fim?.venceu) { const m = le(chave(MELHOR)); if (!m || P.fim.renown > m.renown) localStorage.setItem(chave(MELHOR), JSON.stringify({ renown: P.fim.renown })); }
   guarda(); toca(ultimo); $('#painel').scrollTop = 0;
 }

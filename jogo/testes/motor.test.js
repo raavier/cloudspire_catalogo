@@ -158,3 +158,22 @@ test('diário: o mais recente em cima, com os títulos sobre as linhas deles', (
   const l = [{ t: 'a' }, { t: 'W1', titulo: 1 }, { t: 'b' }, { t: 'c' }, { t: 'T1', turno: 'eu' }, { t: 'd' }, { t: 'e' }, { t: 'T2', turno: 'ia' }, { t: 'f' }, { t: 'W2', titulo: 1 }, { t: 'g' }], antes = JSON.stringify(l);
   assert.equal(doNovo(l).map(n => n.t).join(' '), 'W2 g W1 T2 f T1 e d c b a'); assert.equal(JSON.stringify(l), antes, 'o diário do motor não muda'); assert.deepEqual(doNovo([]), []);
 });
+test('espia avisa exatamente quando a escolha não poderá ser desfeita, sem mexer na partida', () => {
+  let com = 0, sem = 0;
+  for (const s of [3, 8]) joga(nova(s), s, p => {
+    if (p.respostas.length > 70) return; const i = p.respostas.length % p.pedido.opcoes.length, antes = JSON.stringify([p.salvar(), p.log.length, p.semente]), oque = p.espia(i);
+    assert.equal(JSON.stringify([p.salvar(), p.log.length, p.semente]), antes); const q = new Partida(DADOS, p.config, p.respostas); q.responder(i);
+    assert.equal(oque, q.podeDesfazer ? null : q.novidade); assert.notEqual(oque, 'algo novo'); if (oque) com++; else { sem++; q.desfazer(); assert.equal(q.pedido.texto, p.pedido.texto); assert.equal(q.semente, p.semente); }
+  });
+  assert(com > 5 && sem > 20, `${com} ${sem}`);
+});
+test('olhar de novo um landmark já visto não impede de voltar', () => {
+  const p = mesa(); p.marcos = [{ id: 900, peca: id(p, 'Rogue Grizzled Oak'), lado: 0, h: '4,13', aberto: false, dono: 'neutro', melhorias: [] }]; poe(p, 'Aegis', 'eu', vizinhos('4,13').find(h => p.hexes.has(h)));
+  let n = 0; p.trava = () => n++; const olha = q => /Revelar/.test(q.texto) ? 'Deixar' : 'Olhar';
+  roda(p.exploracao(), olha); assert.equal(n, 1); const l = roda(p.exploracao(), olha); assert.equal(n, 1); assert.match(JSON.stringify(l.pedidos?.[0].opcoes ?? l[0].opcoes, ['texto']), /de novo.*Grizzled/);
+});
+test('a derrota que não revelou nada pode ser desfeita', () => {
+  let n = 0;
+  for (let s = 1; s < 60; s++) { const p = joga(nova(s), s); if (!p.podeDesfazer) continue; n++; p.desfazer(); assert.equal(p.fim, null); assert(p.pedido); }
+  assert(n > 0);
+});

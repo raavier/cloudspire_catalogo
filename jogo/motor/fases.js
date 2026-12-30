@@ -14,7 +14,7 @@ export class Fases extends Movimento {
     while (this.oferta.length < 3) {
       if (!this.baralhoMercado.length) { this.baralhoMercado = this.embaralha(this.descarteMercado); this.descarteMercado = []; }
       if (!this.baralhoMercado.length) return;
-      this.oferta.push(this.baralhoMercado.pop()); this.trava();
+      this.trava('uma oferta nova no Market'); this.oferta.push(this.baralhoMercado.pop());
     }
   }
   *mercado(w) {
@@ -29,7 +29,7 @@ export class Fases extends Movimento {
       if (o.passa) return;
       if (o.troca) { troca = false; this.descarteMercado.push(...this.oferta); this.oferta = []; this.viraMercado(); continue; }
       vezes--;
-      if (o.terra) { this.source -= 2; terra = true; this.terras.push(this.baralhoTerras.pop()); this.trava(); this.diz(`Você compra o earthscape ${this.terra(t).numero}.`, { eu: 1 }); continue; }
+      if (o.terra) { this.source -= 2; terra = true; this.trava('o próximo earthscape à venda'); this.terras.push(this.baralhoTerras.pop()); this.diz(`Você compra o earthscape ${this.terra(t).numero}.`, { eu: 1 }); continue; }
       this.source -= this.custo(o.peca); this.oferta = this.oferta.filter(x => x !== o.peca); this.meus.push(o.peca); this.diz(`Você compra ${this.peca(o.peca).lados[0].nome}.`, { eu: 1 }); this.viraMercado();
     }
   }
@@ -106,7 +106,7 @@ export class Fases extends Movimento {
       if (o.passa) return;
       if (o.faz === 'constroi') yield* this.constroi(); else if (o.faz === 'melhora') yield* this.melhora(); else if (o.faz === 'terra') yield* this.colocaTerra(terras);
       else if (o.faz === 'dado') {
-        dado = false; const m = this.rola(this.facesDe('Assembly')).replace('+1 ', ''); this.diz(`Dado assembly: ${m}.`, { eu: 1 });
+        dado = false; const m = this.rola(this.facesDe('Assembly'), 'o resultado do dado assembly').replace('+1 ', ''); this.diz(`Dado assembly: ${m}.`, { eu: 1 });
         const s = yield* this.escolhe(`O dado deu ${m}. Em qual spire?`, [...this.minhasSpires().map(s => ({ texto: this.onde(s), hex: s.h, s })), { texto: 'Nenhuma', passa: true }]); if (s.s) { s.s.melhorias.push(m); this.diz(`${this.onde(s.s)} ganha ${m}.`, { h: s.hex, eu: 1 }); }
       } else {
         const a = yield* this.escolhe('Qual avanço?', [...av.map(a => ({ texto: `${a.e} ${a.nivel}: ${a.nome}, ${a.custo} Source`, avanco: a })), { texto: 'Nenhum', passa: true }]);

@@ -41,7 +41,7 @@ export class Combate extends Tabuleiro {
   *ganhaReliquia() {
     if (!this.reliquias.length) { this.reliquias = this.embaralha(this.descarteReliquias); this.descarteReliquias = []; }
     const id = this.reliquias.pop(); if (!id) return;
-    this.trava(); const c = this.carta(id); this.diz(`Relíquia: ${c.nome}.`, { eu: 1, k: 'reliquia' });
+    this.trava('a relíquia que você ganhou'); const c = this.carta(id); this.diz(`Relíquia: ${c.nome}.`, { eu: 1, k: 'reliquia' });
     const o = yield* this.escolhe(`Você ganhou a relíquia ${c.nome}.`, [{ texto: 'Guardar', v: 1 }, { texto: 'Vender por 4 Source', v: 0 }], { carta: id });
     if (o.v) this.minhasReliquias.push(id); else { this.descarteReliquias.push(id); this.ganha(4, 'relíquia vendida'); }
   }
@@ -136,7 +136,7 @@ export class Combate extends Tabuleiro {
     if (this.tem(u, 'Splash')) yield* this.splash(u, alvoH, x, autor);
     if (revida && !x.fora && (x.trocas || 0) === trocas && !u.fora && this.dist(x.h, u.h) <= this.alcanceDe(x)) {
       let n = this.ataque(x, u); x.revidou = true;
-      if (this.tem(x, 'Relentless')) { let r; n = 0; do { r = +this.rola(this.dadoSpire); n += r; } while (r === 1); }
+      if (this.tem(x, 'Relentless')) { let r; n = 0; do { r = +this.rola(this.dadoSpire, `o dado do revide de ${this.nome(x)}`); n += r; } while (r === 1); }
       if (n > 0) { this.diz(`${this.nome(x)} revida com ${n}.`, { h: u.h, de: x.h, k: 'revida', n, q: x.id, a: u.id }); if (!this.esquiva(u, n)) yield* this.fere(u, n, { lado: x.dono, u: x }); }
       else if (this.tem(x, 'Relentless')) this.diz(`${this.nome(x)} revida e erra.`, { h: x.h });
     }
@@ -182,7 +182,7 @@ export class Combate extends Tabuleiro {
     }, m = Math.min(...alvos.map(nota));
     return alvos.filter(u => nota(u) === m);
   }
-  dados_(s) { const l = Array.from({ length: this.conta(s, 'ataque') }, () => +this.rola(this.dadoSpire)); return { l, n: l.reduce((a, b) => a + b, 0) }; }
+  dados_(s) { const l = Array.from({ length: this.conta(s, 'ataque') }, () => +this.rola(this.dadoSpire, s.dono === 'eu' ? 'o tiro das suas torres' : 'o tiro das torres inimigas')); return { l, n: l.reduce((a, b) => a + b, 0) }; }
   *atira(s, u) {
     const { l, n } = this.dados_(s), h = u.h, autor = { lado: s.dono }, d = this.reduz(u, n, s);
     this.diz(`${this.onde(s)} atira em ${this.onde(u)}: ${l.join(' + ')}${d !== n ? `, ${d} de dano` : ''}.`, { h, de: s.h, k: 'tiro', dados: l, n: d, q: s.id, a: u.id });
