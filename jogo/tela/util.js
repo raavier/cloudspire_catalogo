@@ -25,3 +25,7 @@ export const icone = (n, c = n) => sv('svg', { viewBox: '-11 -11 22 22', class: 
 export function rosto(id, o = {}) { const i = el('img', { alt: '', class: 'rosto ' + (o.classe || ''), ...(o.d || {}) }); urlImagem(id, 'p').then(u => { i.src = u; }, () => {}); return i; }
 export const rico = s => s.replace(/\[([^\]]+)\]/g, (_, x) => ({ P: 'planície', F: 'floresta', M: 'montanha', W: 'água' })[x] || x);
 export const le = k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
+/** O que os inimigos fazem na fase Build de uma wave, e o que o cenário dá de graça a quem joga. */
+export const obras = (J, i) => (J.waves[i].construcao || []).map(c => ({
+  avanco: () => `${J.ia} ganham ${c.nome}: ${c.texto}`, melhora_todas: () => `Todas as torres deles ganham ${c.tipo}.`, melhora_spires: () => `${c.n > 1 ? `${c.n} torres deles ganham` : 'Uma torre deles ganha'} ${c.tipo}.`,
+  constroi: () => `${J.ia} constroem ${c.nome}${c.fortaleza ? ' na fortaleza' : ''}.`, gratis_perto: () => `Você pode construir uma torre básica de graça, a até ${c.n} hexes do seu gate.` })[c.op]());

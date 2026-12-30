@@ -1,5 +1,5 @@
 // O mapa em SVG. `mostra(E)` desenha um retrato da mesa; as fichas têm nó próprio por id, e por isso deslizam de um hex a outro.
-import { cr, hexesDaIlha, nomeHex } from '../motor/mapa.js';
+import { cr, gira, frente, hexesDaIlha, nomeHex } from '../motor/mapa.js';
 import { $, sv, img, TRACO } from './util.js';
 import { marcas } from './tabuleiro.js';
 
@@ -14,7 +14,7 @@ const nos = new Map();
 
 export function prepara(partida, catalogo, acoes) { P = partida; C = catalogo; aoTocar = acoes; base = ''; comprados = null; nos.clear(); camada.pecas?.replaceChildren(); mexeu = false; }
 
-const naFortaleza = lado => `${em(P.gate(lado))} rotate(${P.cen.gates[lado].d * -90}) scale(${R / 160}) translate(-328 -700)`; // das coordenadas da imagem para as do mapa
+const naFortaleza = lado => `${em(P.gate(lado))} rotate(${90 + frente(P.cen.gates[lado]) * 60}) scale(${R / 160}) translate(-328 -700)`; // das coordenadas da imagem para as do mapa
 function fundo() {
   const J = P.cen, l = [], forte = (n, lado) => { const f = C.apoio.find(a => a.tipo === 'fortaleza' && a.conjunto === n); return img(f.img[0], 'm', { width: 1273, height: 1400, transform: naFortaleza(lado) }); };
   l.push(forte(J.ia, 'ia'), forte(J.jogador, 'eu'));
@@ -45,13 +45,15 @@ function por(vivos, id, h, classe, assina, faz, desl = [0, 0]) {
   vivos.add(id); n.g.setAttribute('class', classe); const [x, y] = xy(h); n.g.style.transform = `translate(${(x + desl[0]).toFixed(1)}px,${(y + desl[1]).toFixed(1)}px)`;
   if (n.assina !== assina) { n.assina = assina; n.g.replaceChildren(sv('g', { class: 'corpo' }, faz())); }
 }
+/** Onde vai a vida do gate: para dentro da fortaleza, longe de quem está nele. */
+const atras = d => { const [c, r] = gira(0, 2, frente(P.cen.gates[d])); return [c * 1.5 * R * .56, r * H * .56]; };
 function fichas() {
   const vivos = new Set(), poe = (x, h, o = {}) => { const mais = (x.grupo?.length || 0) + (o.mais || 0), r = o.r || RF; por(vivos, x.id, h, `ficha-m ${x.dono} ${o.classe || ''}`, [x.peca, x.lado, x.vida, x.melhorias, P.face(x).ataque, mais, r, x.item].join(), () => corpo(x, { r, mais }), o.d); };
   for (const m of E.marcos) if (m.aberto || m.visto) poe(m, m.h, { classe: m.aberto ? '' : 'visto' }); else por(vivos, m.id, m.h, 'ficha-m neutro', 'fechado', () => [sv('circle', { r: 56, class: 'fechado' }), sv('text', { y: 2, class: 'duvida' }, '?')]);
   for (const s of E.spires) poe(s, s.h);
   for (const u of E.unidades) if (u.h) poe(u, u.h, u.poleiro ? { r: 36, d: [-54, -50] } : E.spires.some(s => s.h === u.h) ? { r: 36, d: [54, -50] } : {});
   for (const i of E.itens) por(vivos, 'item' + i.n, i.h, 'item-m', 'p', () => papel(0, 0, i.n), [58, -52]);
-  for (const d of ['eu', 'ia']) { const t = E.fila[d][0]; if (t) poe(t, P.gate(d), { mais: E.fila[d].slice(1).reduce((s, u) => s + 1 + u.grupo.length, 0) }); por(vivos, 'gate' + d, P.gate(d), 'gate-m ' + d, 'g' + E.gates[d].vida, () => selo(0, (d === 'eu' ? 1 : -1) * H * 1.12, 'gate', 'vida', E.gates[d].vida, 3.6)); }
+  for (const d of ['eu', 'ia']) { const t = E.fila[d][0]; if (t) poe(t, P.gate(d), { mais: E.fila[d].slice(1).reduce((s, u) => s + 1 + u.grupo.length, 0) }); por(vivos, 'gate' + d, P.gate(d), 'gate-m ' + d, 'g' + E.gates[d].vida, () => selo(...atras(d), 'gate', 'vida', E.gates[d].vida, 3.6)); }
   for (const [id, n] of nos) if (!vivos.has(id)) { nos.delete(id); n.g.classList.add('sai'); setTimeout(() => n.g.remove(), 450); }
 }
 
@@ -85,7 +87,7 @@ export function mostra(retrato) {
   E = retrato; const s = $('#mapa');
   if (!camada.fundo) { s.append(sv('defs', {}, [64, 36].map(r => sv('clipPath', { id: 'r' + r }, sv('circle', { r }))), ['anda', 'tiro', 'golpe'].map(c => sv('marker', { id: 'p_' + c, viewBox: '0 0 10 10', refX: 5, refY: 5, markerWidth: 3.4, markerHeight: 3.4, orient: 'auto-start-reverse' }, sv('path', { d: 'M0 0 10 5 0 10Z', class: 'ponta ' + c }))))); for (const n of CAMADAS) s.append(camada[n] = sv('g', { id: 'c_' + n })); }
   const b = P.config.semente + ':' + P.camadas.length; if (b !== base) { base = b; camada.fundo.replaceChildren(...fundo()); camada.nomes.replaceChildren(...[...P.hexes.keys()].map(h => sv('text', { transform: em(h) + ' translate(0 -70)' }, nomeHex(h)))); }
-  const a = b + [...P.avancos]; if (a !== comprados) { comprados = a; camada.forte.replaceChildren(...['ia', 'eu'].map(d => sv('g', { transform: naFortaleza(d) }, marcas(d)))); }
+  const a = b + [...P.avancos] + '|' + [...P.avancosIA]; if (a !== comprados) { comprados = a; camada.forte.replaceChildren(...['ia', 'eu'].map(d => sv('g', { transform: naFortaleza(d) }, marcas(d)))); }
   fichas(); botoes();
 }
 function botoes() { const n = liga(NOMES, '1'), p = liga(PERIGO, '0'); camada.nomes.toggleAttribute('hidden', !n); $('[data-c=nomes]').setAttribute('aria-pressed', String(n)); $('[data-c=perigo]').setAttribute('aria-pressed', String(p)); perigo(); }

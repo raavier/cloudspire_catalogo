@@ -1,5 +1,5 @@
 // Quem existe em cada facção, os dois lados de cada ficha e como cada um evolui.
-import { el, icone, rosto, rico } from './util.js';
+import { el, icone, rosto, rico, obras } from './util.js';
 import { num, nomeTal } from './cartao.js';
 import { tudo } from './cenas.js';
 
@@ -21,7 +21,8 @@ export function muda(p) {
 export function evolui(p, d, x) {
   if (!viva(p)) return null;
   if (p.lados[0].nome === 'Elfinkaze') return 'Não evolui. Não vem na pilha: sai das torres com o talento Elfin.';
-  if (d === 'ia' && p.tipo === 'hero') return p.lados[0].nome !== P.cen.heroi_ia.nome ? 'Cada inimigo que derrota dá +1 de ataque, até a capacidade.' : P.cen.heroi_ia.nivel === 'alterna' ? 'Cada inimigo que derrota dá uma melhoria, alternando alcance e ataque, sem limite.' : 'Cada inimigo que ele derrota dá +1 de ataque, sem limite.';
+  if (d === 'ia' && P.cen.heroi_ia.marca === 'yrtel' && p.lados[0].nome === P.cen.heroi_ia.nome) return 'Não ganha peças. Vira a ficha a cada vez que usa o talento do lado em que está.';
+  if (d === 'ia' && p.tipo === 'hero') return p.lados[0].nome !== P.cen.heroi_ia.nome ? 'Cada inimigo que derrota dá +1 de ataque, até a capacidade.' : P.cen.heroi_ia.nivel === 'alterna' ? 'Cada inimigo que derrota dá uma melhoria, alternando alcance e ataque, sem limite.' : P.cen.heroi_ia.nivel === 'fortificação' ? 'Cada inimigo que derrota dá uma fortificação, sem limite.' : 'Cada inimigo que ele derrota dá +1 de ataque, sem limite.';
   if (d === 'ia' && (x?.lado || 0) === 0 && p.lados[0].talentos?.some(t => t.nome === 'Summon')) return 'Com exatamente 1 de vida, vira a ficha e chama a unidade da wave para cima dele. Um golpe que o derrube de uma vez evita isso.';
   if (d === 'ia') return 'Neste cenário não evolui: entra no lado que a wave manda.';
   if (d !== 'eu') return null;
@@ -90,7 +91,7 @@ export function efeito(d, e, a, clica) {
 // ---- listas
 /** Quem pode aparecer neste cenário: [podem, não podem]. */
 function elenco(d) {
-  const J = P.cen, todas = P.dados.pecas.filter(p => p.conjunto === dono(d) && viva(p)), n = new Set(d === 'eu' ? J.heroi ? [J.heroi.nome] : todas.filter(p => p.tipo === 'hero' && !J.fora.includes(p.lados[0].nome)).map(p => p.lados[0].nome) : [J.heroi_ia.nome, ...J.waves.flatMap(w => [...w.ia.flat(), w.invoca || '']), ...J.evento.map(e => e.unidade || '')].map(x => x.replace('*', '')));
+  const J = P.cen, todas = P.dados.pecas.filter(p => p.conjunto === dono(d) && viva(p)).map(p => P.peca(p.id)), n = new Set(d === 'eu' ? J.heroi ? [J.heroi.nome] : todas.filter(p => p.tipo === 'hero' && !J.fora.includes(p.lados[0].nome)).map(p => p.lados[0].nome) : [J.heroi_ia.nome, ...J.waves.flatMap(w => [...w.ia.flat(), w.invoca || '']), ...J.evento.map(e => e.op === 'reforco' ? e.unidade : '')].map(x => x.replace('*', '')));
   if (d === 'ia' && Object.values(J.spires).some(x => P.pecaFaccao(x.nome).lados.some(l => l.talentos?.some(t => t.nome === '# Elfin')))) n.add('Elfinkaze');
   const vem = p => n.has(p.lados[0].nome) || d === 'eu' && p.tipo === 'minion', soltas = d === 'eu' || !J.heroi ? [...new Set([...tudo(P).filter(x => x.dono === d).flatMap(x => [x, ...x.grupo || []]).map(x => x.peca), ...d === 'eu' ? P.meus : []])].map(id => P.peca(id)).filter(p => p.conjunto !== dono(d) && /minion|hero/.test(p.tipo)) : [];
   const ordem = l => l.sort((a, b) => (b.tipo === 'hero') - (a.tipo === 'hero')); return [[...ordem(todas.filter(vem)), ...soltas], todas.filter(p => !vem(p))];
@@ -98,7 +99,7 @@ function elenco(d) {
 /** As torres de um lado: as da facção e, das suas, também as compradas no Market. */
 function daFaccao(d) {
   const J = P.cen, l = P.dados.pecas.filter(p => p.conjunto === dono(d) && p.tipo === 'spire'); if (d === 'eu') return [...l, ...[...new Set([...P.meus, ...P.minhasSpires().map(s => s.peca)])].map(id => P.peca(id)).filter(p => p.tipo === 'spire' && !l.includes(p))];
-  const n = new Set([...Object.values(J.spires).map(x => x.nome), ...J.waves.flatMap(w => (w.construcao || []).map(c => c.nome)), ...P.spires.filter(s => s.dono === 'ia').map(s => P.face(s).nome)]); return l.filter(p => p.lados.some(f => n.has(f.nome)));
+  const n = new Set([...Object.values(J.spires).map(x => x.nome), ...J.waves.flatMap(w => (w.construcao || []).map(c => c.nome)), ...J.evento.map(e => e.nome), ...P.spires.filter(s => s.dono === 'ia').map(s => P.face(s).nome)]); return l.filter(p => p.lados.some(f => n.has(f.nome)));
 }
 export function todas(d) {
   const [vem, nao] = elenco(d), torres = daFaccao(d);
@@ -110,5 +111,5 @@ export const botao = d => el('button', { class: 'tabu-b', onclick: () => abre(to
 export function waves() {
   const cara = n => { if (n === 'Merc') return el('span', { class: 'cara' }, el('span', { class: 'rosto brasao ia' }, '?'), el('small', {}, 'mercenário')); const p = P.pecaFaccao(n.replace('*', '')), l = n.endsWith('*') ? 1 : 0; return el('button', { class: 'cara', 'data-p': `${p.id}:${l}`, onclick: () => abre(lados(p, 'ia')) }, rosto(p.lados[l].img, { classe: 'ia' }), el('small', {}, n.replace('*', '★'))); };
   return P.cen.waves.map((w, i) => el('div', { class: 'wv' + (i + 1 < P.wave ? ' foi' : i + 1 === P.wave ? ' agora' : '') }, el('p', {}, el('b', {}, `Wave ${i + 1}`), ` começa ${w.primeiro === 'eu' ? P.cen.jogador : P.cen.ia} · você tem ${w.cp} CP${w.extra ? ` e um ${w.extra.replace('*', '★')} de graça` : ''}`),
-    el('div', { class: 'grupos' }, w.ia.map(g => el('div', { class: 'grupo' + (g.length > 1 ? ' junto' : ''), title: g.length > 1 ? 'Grupo: só o primeiro luta; os outros assumem quando ele cai' : null }, g.map(cara))), w.invoca && el('div', { class: 'grupo chama', title: 'Quem os taproots chamam nesta wave' }, el('small', {}, 'Summon:'), cara(w.invoca)))));
+    el('div', { class: 'grupos' }, w.ia.map(g => el('div', { class: 'grupo' + (g.length > 1 ? ' junto' : ''), title: g.length > 1 ? 'Grupo: só o primeiro luta; os outros assumem quando ele cai' : null }, g.map(cara))), w.invoca && el('div', { class: 'grupo chama', title: 'Quem os taproots chamam nesta wave' }, el('small', {}, 'Summon:'), cara(w.invoca))), obras(P.cen, i).length > 0 && el('small', { class: 'obras-w' }, obras(P.cen, i).join(' '))));
 }

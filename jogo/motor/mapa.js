@@ -4,6 +4,10 @@ export const PONTA = [[1, -3], [2, 0], [1, 3], [-1, 3], [-2, 0], [-1, -3]]; // a
 export const k = (c, r) => `${c},${r}`;
 export const cr = h => h.split(',').map(Number);
 export const vizinhos = h => { const [c, r] = cr(h); return DIR.map(([a, b]) => k(c + a, r + b)); };
+/** Gira um deslocamento `n` sextos de volta no sentido horário. */
+export function gira(dc, dr, n) { let q = dc, r = (dr - dc) / 2; for (let i = 0; i < n; i++) [q, r] = [-r, q + r]; return [q, 2 * r + q]; }
+/** Para que lado (índice de DIR) o gate abre: `f`, ou para cima e para baixo com o `d` dos primeiros cenários. */
+export const frente = g => g.f ?? (g.d < 0 ? 0 : 3);
 /** Nome curto para o texto: letra da coluna e número, de cima para baixo. */
 export const nomeHex = h => { const [c, r] = cr(h); return `${String.fromCharCode(72 + c)}${r + 20}`; };
 export const TERRENO = ['caminho', 'planície', 'floresta', 'montanha', 'água'];

@@ -1,6 +1,6 @@
 // A tela inicial: a campanha aberta, com os capítulos dela; as outras campanhas, terminadas, estatísticas e novidades.
 /* global S, Conta, imagem */
-import { $, el, poe, le } from './util.js';
+import { $, el, poe, le, obras } from './util.js';
 import * as O from '../online.js';
 import * as Relato from '../relato.js';
 import { NOVIDADES } from '../novidades.js';
@@ -15,8 +15,9 @@ const porNome = n => C.pecas.find(p => p.lados[0].nome === n);
 /** Os cenários que esta versão do motor sabe jogar, na ordem da campanha. */
 export const cenarios = () => Object.entries(C.jogo).filter(([, J]) => (J.motor || 0) <= faz.motor).sort((a, b) => a[1].capitulo - b[1].capitulo);
 const lista = x => el('ul', {}, x.map(t => el('li', {}, t)));
-export const textoWave = (J, i) => { const w = J.waves[i]; return `${i + 1}: começa ${w.primeiro === 'eu' ? J.jogador : J.ia}; ${w.renda ? `${w.renda} Source e ` : ''}${w.cp} CP${w.extra ? ' e um ' + w.extra.replace('*', '★') + ' de graça' : ''}; ${w.compra ? `${J.ia} compram ${w.compra.length > 1 ? 'um mercenário' : 'um earthscape'}; ` : ''}${J.ia}: ${w.ia.map(g => g.length > 1 ? `[${g.join(', ')}]` : g[0]).join(', ').replaceAll('*', '★').replace('Merc', 'o mercenário comprado')}${w.invoca ? `; os taproots invocam ${w.invoca.replace('*', '★')}` : ''}.`; };
-export function sobre(J) { return el('details', {}, el('summary', {}, 'Objetivos e regras do cenário'), L.botoes(J), el('h3', {}, 'Vencer: ao menos um'), lista(J.objetivos.map(o => o.texto)), el('h3', {}, 'Perder'), lista(J.derrota), el('h3', {}, 'Regras'), lista(J.regras), el('h3', {}, 'Dado de evento'), lista(J.evento.map((e, i) => `${i * 2 + 1}–${i * 2 + 2}: ${e.texto}`)), el('h3', {}, 'Waves'), lista(J.waves.map((_, i) => textoWave(J, i)))); }
+export const textoWave = (J, i) => { const w = J.waves[i]; return `${i + 1}: começa ${w.primeiro === 'eu' ? J.jogador : J.ia}; ${w.renda ? `${w.renda} Source e ` : ''}${w.cp} CP${w.extra ? ' e um ' + w.extra.replace('*', '★') + ' de graça' : ''}; ${w.compra ? `${J.ia} compram ${w.compra[0] === 'terra' ? 'um earthscape' : 'um mercenário'}${w.nao_envia ? ', que não entra em jogo' : ''}; ` : ''}${J.ia}: ${w.ia.map(g => g.length > 1 ? `[${g.join(', ')}]` : g[0]).join(', ').replaceAll('*', '★').replace('Merc', 'o mercenário comprado')}${w.invoca ? `; os taproots invocam ${w.invoca.replace('*', '★')}` : ''}. ${obras(J, i).join(' ')}`.trim(); };
+const faces = (J, i) => { const l = [1, 2, 3, 4, 5, 6].filter(d => (J.faixas?.[d - 1] ?? Math.ceil(d / 2)) === i + 1); return l.length > 1 ? `${l[0]}–${l.at(-1)}` : l[0]; };
+export function sobre(J) { return el('details', {}, el('summary', {}, 'Objetivos e regras do cenário'), L.botoes(J), el('h3', {}, 'Vencer: ao menos um'), lista(J.objetivos.map(o => o.texto)), el('h3', {}, 'Perder'), lista(J.derrota), el('h3', {}, 'Regras'), lista(J.regras), el('h3', {}, 'Dado de evento'), lista(J.evento.map((e, i) => `${faces(J, i)}: ${e.texto}`)), el('h3', {}, 'Waves'), lista(J.waves.map((_, i) => textoWave(J, i)))); }
 
 // ---- campanhas. `cs_melhor` é dos apps até a versão 10, que só guardavam o melhor resultado do Ignition.
 const ABERTA = () => 'cs_campanha:' + S.login, legado = () => le('cs_melhor:' + S.login)?.renown || 0, jogaveis = () => Object.fromEntries(cenarios());
@@ -29,7 +30,10 @@ const abreCampanha = id => { escolhe(id); pinta(); scrollTo(0, 0); }, nomeDe = c
 const bolsa = (g, k) => { const c = G.carteira(C.jogo, k, g.docs, g.renown); return c.tem ? c : null; };
 const gastar = c => { const g = c.itens.filter(v => v.estado === 'guardada').map(v => v.nome); return [c.livre > 0 && `${c.livre} de renown para gastar em vantagens`, g.length > 0 && `${g.length > 1 ? 'vantagens guardadas' : 'vantagem guardada'}: ${g.join(', ')}`].filter(Boolean).join(' · ') + '.'; };
 const heranca = (g, J) => J.herda.texto.replace('#', g.renown(J.herda.cenario) || 1), estrelas = (n, de) => el('span', { class: 'estrelas', role: 'img', 'aria-label': `${n} de ${de} de renown` }, Array.from({ length: de }, (_, i) => el('i', { class: i < n ? 'cheia' : null }, '★')));
-function comeca(g, { k, J }) {
+/** O cenário com o número que vem do capítulo anterior já no texto do objetivo. */
+const comNumero = (g, J) => ({ ...J, objetivos: J.objetivos.map(o => o.op === 'cerco' ? { ...o, texto: o.texto.replace('#', g.renown(J.herda.cenario) ? 1 + g.renown(J.herda.cenario) : '1 + o renown do capítulo anterior em') } : o) });
+function comeca(g, { k, J: cru }) {
+  const J = comNumero(g, cru);
   const vai = vantagens => faz.nova(k, { campanha: g.id, renown: J.herda ? g.renown(J.herda.cenario) || 1 : undefined, vantagens });
   L.historia(J, { comeca: volta => { const b = bolsa(g, k); if (b) L.vantagens(J, b, vai, volta); else vai(); }, carteira: bolsa(g, k), nota: J.herda && heranca(g, J) });
 }
@@ -45,7 +49,7 @@ function andamento(d, principal, rotulo) {
 }
 const terminada = (d, rotulo) => el('div', { class: 'partida' }, el('div', {}, el('b', {}, nomeCenario(d.cenario)), el('small', { class: d.fim?.venceu ? 'certa' : 'errada' }, `${d.fim?.venceu ? `Vitória, ${d.fim.renown} de renown` : 'Derrota'} na wave ${d.wave} · ${rotulo ? rotulo + ' · ' : ''}${quando(d.ts)}`)), el('button', { onclick: () => faz.abre(d) }, 'Rever'));
 function cartao(g, c, principal) {
-  const { k, J } = c, h = porNome(J.heroi?.nome || J.capa), i = porNome(J.heroi_ia.nome), b = c.aberto && !c.venceu && bolsa(g, k), de = J.objetivos.length;
+  const { k } = c, J = comNumero(g, c.J), h = porNome(J.heroi?.nome || J.capa), i = porNome(J.heroi_ia.nome), b = c.aberto && !c.venceu && bolsa(g, k), de = J.objetivos.length;
   return el('section', { class: 'cenario' + (c.aberto ? '' : ' fechado') }, el('div', { class: 'duelo' }, imagem(h.lados[0].img, 'm', { class: 'eu', alt: h.lados[0].nome }), el('div', {}, el('p', { class: 'olho' }, `Capítulo ${J.capitulo} · ${J.waves.length} waves`), el('h2', {}, J.nome), el('p', { class: 'peq' }, `${J.jogador} contra ${J.ia}`)), imagem(i.lados[0].img, 'm', { class: 'ia', alt: i.lados[0].nome })),
     el('p', {}, J.resumo), c.venceu ? el('p', { class: 'certa' }, `Vencido, com ${c.renown} de ${de} de renown.${c.renown < de ? ' Para tentar mais, comece outra campanha.' : ''}`) : c.derrotas > 0 && el('p', { class: 'peq' }, `Ainda sem vitória; ${c.derrotas === 1 ? 'uma tentativa' : c.derrotas + ' tentativas'}.`), c.aberto && !c.venceu && J.herda && el('p', { class: 'peq' }, heranca(g, J)), b && el('p', { class: 'peq renown' }, gastar(b)),
     c.venceu ? c.vitoria && el('button', { class: 'op', onclick: () => faz.abre(c.vitoria) }, 'Rever a vitória') : c.viva ? el('button', { class: 'op', onclick: () => faz.abre(c.viva) }, 'Continuar a partida') : c.aberto ? el('button', { class: principal ? 'pri op' : 'op', onclick: () => comeca(g, c) }, c.derrotas ? 'Tentar de novo' : 'Começar') : el('p', { class: 'peq' }, `Abre quando você vencer o capítulo ${J.capitulo - 1} nesta campanha.`), sobre(J));

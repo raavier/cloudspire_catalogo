@@ -30,7 +30,9 @@ export class Tabuleiro extends Nucleo {
   sobreSpire(u) { return this.tem(u, 'Spire Shot') && !!this.spireEm(u.h); }
   inativa(s) { return this.unidades.some(u => u.h === s.h && !u.poleiro); }
   resistencia(u) { return u.vida + this.conta(u, 'fortificação'); }
-  capacidade(x) { return this.face(x).capacidade ?? 0; }
+  capacidade(x) { return x.dono === 'eu' && this.face(x).nome === this.cen.sem_limite ? 99 : this.face(x).capacidade ?? 0; }
+  /** Ficha comprada no Market. */
+  merc(x) { return !!x && /^Mercado/.test(this.peca(x.peca).conjunto); }
 
   spireEm(h) { return this.spires.find(s => s.h === h); }
   marcoEm(h) { return this.marcos.find(m => m.h === h); }
@@ -76,11 +78,16 @@ export class Tabuleiro extends Nucleo {
   wells(dono) { return [...this.hexes].filter(([h, x]) => x.well && this.livre(h) && (!x.g.startsWith('f') || x.g === 'f' + dono)).map(([h]) => h); }
   /** Quantas cópias de uma ficha de facção ainda estão no barracks. */
   noBarracks(id) {
-    let n = this.peca(id).qtd;
+    let n = this.peca(id).qtd - (this.removidos.get(id) || 0);
     const tira = x => { if (x.peca === id) n--; for (const g of x.grupo || []) if (g.peca === id) n--; };
     [...this.unidades, ...this.spires, ...this.fila.eu, ...this.fila.ia].forEach(tira); for (const p of [...this.capturados.eu, ...this.capturados.ia]) if (p === id) n--;
     return n;
   }
   get teto() { return this.avancou('Source Drill', 3) ? 30 : 20; }
   avancou(estrutura, n) { return this.avancos.has(estrutura + n); }
+  /** Suas torres de um nome que cumprem uma condição. */
+  minhasDe(nome, serve) { return this.spires.filter(s => s.dono === 'eu' && this.face(s).nome === nome && serve(s)); }
+  /** As siege towers que alcançam o gate inimigo e as que estão a até `n` hexes dele. */
+  noAlcance() { return this.minhasDe('Siege Tower', s => this.dist(s.h, this.gate('ia')) <= this.alcanceDe(s)); }
+  noCerco(n) { return this.minhasDe('Siege Tower', s => this.dist(s.h, this.gate('ia')) <= n); }
 }

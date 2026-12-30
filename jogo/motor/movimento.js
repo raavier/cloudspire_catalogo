@@ -4,6 +4,13 @@ import { vizinhos, alcance, nomeHex } from './mapa.js';
 
 export class Movimento extends Combate {
   toxico(h, u) { return this.unidades.filter(x => x !== u && this.tem(x, 'Toxic Secretion') && vizinhos(x.h).includes(h)); }
+  /** Elfinkaze pousados numa unidade andam com ela. */
+  leva(u) { for (const x of this.unidades) if (x.sobre === u.id) x.h = u.h; }
+  /** Elfin: põe os elfinkaze em cima de uma spire ou unidade da IA. */
+  pousaEm(s) {
+    const p = this.pecaFaccao('Elfinkaze'); if (!p || !this.tem(s, '# Elfin')) return;
+    for (let i = 0; i < this.talento(s, '# Elfin').valor && this.noBarracks(p.id) > 0; i++) { this.unidades.push(this.novo(p.id, 0, 'ia', { h: s.h, poleiro: true, roost: this.talento(s, '# Roost').valor, ...(s.spire ? {} : { sobre: s.id }) })); this.diz(`Um elfinkaze pousa em ${this.onde(s)}.`, { h: s.h, k: 'pousa' }); }
+  }
   /** O que acontece com quem pisa num hex. */
   *aoEntrar(u) {
     if (!this.provocada && u.dono === 'eu' && this.hexes.get(u.h)?.g === 'i' + this.cen.heroi_ia.ilha) { this.provocada = true; if (!this.darb.fora) this.diz(`${this.nome(u)} pisa na ilha ${this.cen.heroi_ia.ilha}: ${this.nome(this.darb)} foi provocada e passa a agir.`, { h: this.darb.h, forte: 1, k: 'provoca', a: this.darb.id }); }
@@ -11,7 +18,7 @@ export class Movimento extends Combate {
   }
   rift(h) { const m = this.marcoEm(h); return m?.aberto && this.tem(m, 'Riftwalk') ? m : null; }
   caverna(h) { const m = this.marcoEm(h); return m?.aberto && this.tem(m, 'Secret Passage') ? m : null; }
-  deslocavel(u, x) { return this.tem(x, 'Flying') || (x.dono === u.dono && this.heroi(x) && !this.heroi(u)) || this.esmaga(u, x); }
+  deslocavel(u, x) { return this.tem(x, 'Flying') || this.tem(x, 'Peaceful') || (x.dono === u.dono && this.heroi(x) && !this.heroi(u)) || this.esmaga(u, x); }
   /** Crush: passa por cima de quem tem menos vida e causa 2 de dano. */
   esmaga(u, x) { return this.tem(u, 'Crush') && x.dono !== 'neutro' && this.inimigo(x.dono, u.dono) && x.vida < u.vida; }
 
@@ -82,12 +89,12 @@ export class Movimento extends Combate {
 
   *anda(u, rota) {
     const trocas = u.trocas || 0, nome = this.nome(u), de = u.h; u.moveu = true;
-    if (this.fila[u.dono].includes(u)) { this.fila[u.dono] = this.fila[u.dono].filter(x => x !== u); this.unidades.push(u); this.diz(`${nome} sai do gate.`, { h: rota[0].h, k: 'sai', q: u.id }); }
+    if (this.fila[u.dono].includes(u)) { this.fila[u.dono] = this.fila[u.dono].filter(x => x !== u); this.unidades.push(u); this.diz(`${nome} sai do gate.`, { h: rota[0].h, k: 'sai', q: u.id }); if (u.dono === 'ia') this.pousaEm(u); }
     for (const p of rota) {
       const antes = u.h, cav = this.caverna(antes), h = p.tele || p.h, x = this.unidadeEm(h);
       if (cav && this.heroi(u)) cav.vida = 1;
       if (h === this.gates[u.dono].h) { this.recolhe(u); return; }
-      u.h = h; u.poleiro = false;
+      u.h = h; u.poleiro = false; u.sobre = null; this.leva(u);
       if (x && x !== u) {
         if (p.tele) { this.diz(`${nome} sai do gateport em cima de ${this.nome(x)}.`, { h }); x.grupo = []; yield* this.derrota(x, { lado: u.dono, u }); }
         else yield* this.desloca(x, antes, u);
@@ -108,13 +115,19 @@ export class Movimento extends Combate {
       if (para === this.gates[x.dono]?.h && this.heroi(x) && x.dono === 'eu') return this.recolhe(x);
       let l = vizinhos(x.h).filter(v => this.hexes.get(v)?.t >= 0 && this.livre(v)); const bons = l.filter(v => this.andavel(x, v)); if (bons.length) l = bons;
       const o = yield* this.escolhe(`Para onde vai ${this.nome(x)}, deslocado?`, l.map(h => ({ texto: nomeHex(h), hex: h }))); if (o) para = o.hex; else if (this.heroi(x) && para === this.gates[x.dono]?.h) return this.recolheIA(x);
+      else if (this.config.revisao >= 4) para = yield* this.livreMaisPerto(x);
     }
-    x.h = para; this.diz(`${this.nome(por)} desloca ${this.nome(x)} para ${nomeHex(para)}.`, { h: para, k: 'desloca', q: por.id, a: x.id }); yield* this.aoEntrar(x);
+    x.h = para; this.leva(x); this.diz(`${this.nome(por)} desloca ${this.nome(x)} para ${nomeHex(para)}.`, { h: para, k: 'desloca', q: por.id, a: x.id }); yield* this.aoEntrar(x);
     if (!x.fora && this.tem(por, 'Crush') && this.inimigo(x.dono, por.dono)) yield* this.fere(x, 2, { lado: por.dono, u: por });
+  }
+  /** Sem vizinho livre: o hex livre mais próximo em que a ficha possa ficar. */
+  *livreMaisPerto(x) {
+    const l = [...alcance(x.h, h => this.hexes.has(h))].filter(([h]) => this.andavel(x, h) && this.livre(h)), m = Math.min(...l.map(y => y[1]));
+    return (yield* this.escolhe(`Para onde vai ${this.nome(x)}, deslocado?`, l.filter(y => y[1] === m).map(([h]) => ({ texto: nomeHex(h), hex: h })))).hex;
   }
   *passagem(u, m) {
     const o = yield* this.escolhe('A passagem secreta troca de lugar com qual landmark fechado?', this.trocasDaCaverna(m).map(x => ({ texto: nomeHex(x.h), hex: x.h, x }))), a = m.h;
-    m.h = o.x.h; o.x.h = a; u.h = m.h; this.diz(`${this.nome(u)} atravessa a passagem até ${nomeHex(m.h)}.`, { h: m.h });
+    m.h = o.x.h; o.x.h = a; u.h = m.h; this.leva(u); this.diz(`${this.nome(u)} atravessa a passagem até ${nomeHex(m.h)}.`, { h: m.h });
   }
 
   // ---- minions
@@ -196,16 +209,33 @@ export class Movimento extends Combate {
     const v = this.unidades.includes(u) && !u.item ? vizinhos(u.h) : [], perto = this.itens.filter(i => v.includes(i.h) && !this.unidadeEm(i.h));
     if (perto.length) { const o = yield* this.escolhe(`${this.nome(u)} está ao lado de uma pesquisa. Pegar antes de mover?`, [...perto.map(i => ({ texto: `Pegar a Pesquisa ${i.n} (${nomeHex(i.h)})`, hex: i.h, i })), { texto: 'Não pegar', passa: true }]); if (o.i) { this.itens = this.itens.filter(x => x !== o.i); u.item = o.i.n; this.diz(`${this.nome(u)} pega a Pesquisa ${o.i.n}. Agora é levar à fortaleza.`, { h: o.i.h, eu: 1, forte: 1 }); } }
     const naFila = this.fila.eu.includes(u), D = this.ateMarca(u, this.gate('ia')), l = this.destinosHeroi(u);
-    const ops = l.map(c => ({ texto: c.fim === this.gate('eu') ? 'Voltar à fortaleza' : nomeHex(c.fim) + (c.rift ? ' pelo gateport' : '') + (c.tox ? ` (${c.tox} de dano no caminho)` : ''), hex: c.fim, c }));
+    const ops = l.map(c => ({ texto: c.fim === this.gate('eu') ? 'Voltar à fortaleza' : nomeHex(c.fim) + (c.rift ? ' pelo gateport' : '') + (c.tox ? ` (${c.tox} de dano no caminho)` : '') + (this.cen.rendicao === this.nomeBase(u) && this.dist(c.fim, this.gate('ia')) === 1 ? ': entrega os termos e encerra o cenário' : ''), hex: c.fim, c }));
     if (!naFila || !l.some(c => D(c.fim) < Infinity)) ops.push({ texto: 'Não mover', passa: true });
     const o = yield* this.escolhe(`Para onde vai ${this.nome(u)}?`, ops, { de: u.h, sempre: true });
     u.jaFoi = true; if (o.c) yield* this.anda(u, o.c.rota);
   }
   /** A marca de um herói da IA neste turno. "perto" é a unidade sua mais próxima que ele alcança pelo terreno dele. */
   *marcaHeroi(u) {
-    if (!this.chefe(u) || this.cen.heroi_ia.marca !== 'perto') return this.marcaDe(u);
+    const tipo = this.chefe(u) && this.cen.heroi_ia.marca; if (!['perto', 'tudo', 'yrtel'].includes(tipo)) return this.marcaDe(u);
+    if (tipo !== 'perto') {
+      const a = tipo === 'tudo' ? [...this.ativas('eu'), ...this.minhasSpires()] : this.alvosDeYrtel(u), l = a.map(x => [x, this.ateMarca(u, x.h)(u.h)]).filter(x => x[1] < Infinity), m = Math.min(...l.map(x => x[1]));
+      return (yield* this.escolhe(`${this.nome(u)} vai atrás de quem estiver mais perto. Qual?`, l.filter(x => x[1] === m).map(([x]) => ({ texto: this.onde(x), hex: x.h }))))?.hex || this.gate('eu');
+    }
     const l = this.ativas('eu').map(x => [x, this.ateMarca(u, x.h)(u.h)]).filter(x => x[1] < Infinity), m = Math.min(...l.map(x => x[1]));
     return (yield* this.escolhe(`${this.nome(u)} vai atrás da unidade mais próxima. Qual delas?`, l.filter(x => x[1] === m).map(([x]) => ({ texto: this.onde(x), hex: x.h }))))?.hex;
+  }
+  /** Quem os talentos de Wyvankaye buscam: no lado ★, spire com ataque; no básico, minion de facção com vida até a dela. */
+  alvosDeYrtel(u) {
+    if (this.tem(u, "Yrtel's Will")) return this.spires.filter(s => s.dono !== u.dono && this.conta(s, 'ataque'));
+    return this.ativas('eu').filter(x => this.peca(x.peca).tipo === 'minion' && !this.merc(x) && x.vida <= u.vida);
+  }
+  /** Antes ou depois de andar, uma vez cada talento por turno: age sobre quem está ao lado e vira a ficha. */
+  *yrtel(u) {
+    const vontade = this.tem(u, "Yrtel's Will"), t = vontade ? 'Will' : 'Way'; if (u.fora || !this.unidades.includes(u) || !this.tem(u, "Yrtel's " + t) || u.fez?.includes(t)) return;
+    const o = yield* this.escolhe(`Yrtel's ${t}: ${this.nome(u)} age sobre ${vontade ? 'qual spire' : 'qual minion'}?`, this.alvosDeYrtel(u).filter(x => vizinhos(u.h).includes(x.h)).map(x => ({ texto: this.onde(x), hex: x.h, x }))); if (!o) return;
+    u.fez = [...u.fez || [], t]; this.diz(vontade ? `Yrtel's Will: ${this.nome(u)} tira todos os ataques de ${this.onde(o.x)}.` : `Yrtel's Way: ${this.nome(u)} manda ${this.onde(o.x)} de volta ao barracks. Não conta como derrota.`, { h: o.x.h, de: u.h, forte: 1, k: 'nivel', q: u.id, a: u.id });
+    if (vontade) while (!o.x.fora && this.conta(o.x, 'ataque')) yield* this.tiraMelhoria(o.x, { lado: u.dono }, o.x.melhorias.indexOf('ataque')); else this.sai(o.x);
+    u.lado = 1 - u.lado; u.melhorias = []; this.diz(`${this.nome(u)} vira a ficha.`, { h: u.h, k: 'nivel', a: u.id });
   }
   *moveHeroiIA(u) {
     const marca = yield* this.marcaHeroi(u); if (!marca) return;

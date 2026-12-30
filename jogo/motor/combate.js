@@ -5,10 +5,18 @@ import { vizinhos, nomeHex } from './mapa.js';
 export class Combate extends Tabuleiro {
   // ---- dano e derrota
   ganha(n, por) { if (n <= 0) return; const a = this.source; this.source = Math.min(this.teto, a + n); this.diz(`+${this.source - a} Source${por ? ': ' + por : ''}${a + n > this.teto ? ' (o resto passou do limite)' : ''}.`, { eu: 1, k: 'ganho', n: this.source - a }); }
-  acaba(venceu, texto) { this.fim = { venceu, texto, renown: this.fimObjetivos?.length || 0, objetivos: this.fimObjetivos || [] }; this.diz(texto, { forte: 1, k: 'fim' }); throw FIM; }
+  /** O que o próximo cenário vai querer saber: as siege towers nos hexes marcados, com as melhorias, se o cerco foi cumprido. */
+  levaAdiante() {
+    const o = this.cen.leva && this.cen.objetivos.find(o => o.op === 'cerco' && this.fimObjetivos?.includes(o.texto)); if (!o) return {};
+    return { leva: { torres: Object.fromEntries(this.cen.leva.map(n => [n, this.spireEm(this.cen.spires[n].onde)]).filter(([, s]) => s?.dono === 'eu' && this.face(s).nome === 'Siege Tower').map(([n, s]) => [n, [...s.melhorias]])) } };
+  }
+  acaba(venceu, texto) { this.fim = { venceu, texto, renown: this.fimObjetivos?.length || 0, objetivos: this.fimObjetivos || [], ...this.levaAdiante() }; this.diz(texto, { forte: 1, k: 'fim' }); throw FIM; }
 
+  /** Peaceful: só unidades e spires mercenárias ferem. */
+  poupa(alvo, de) { return this.tem(alvo, 'Peaceful') && !this.merc(de); }
   *fere(u, n, autor = {}) {
     if (n <= 0 || u.fora) return;
+    if (this.poupa(u, autor.u || autor.s)) return this.diz(`${this.nome(u)} não sofre dano: Peaceful, só mercenários a ferem.`, { h: u.h, k: 'nada', a: u.id });
     let resta = n;
     while (resta > 0 && u.melhorias.includes('fortificação')) { u.melhorias.splice(u.melhorias.indexOf('fortificação'), 1); resta--; }
     u.vida -= resta;
@@ -28,6 +36,7 @@ export class Combate extends Tabuleiro {
     this.diz(`Summon: ${nome} invoca ${this.nome(u)} e vai para baixo dele.`, { h: u.h, forte: 1, k: 'troca', a: u.id });
   }
   tira(u) {
+    for (const x of this.unidades) if (x.sobre === u.id) { x.sobre = null; x.poleiro = false; }
     this.unidades = this.unidades.filter(x => x !== u); this.fila.eu = this.fila.eu.filter(x => x !== u); this.fila.ia = this.fila.ia.filter(x => x !== u); u.fora = true;
   }
   /** Tira a unidade de cima. Se havia outra embaixo, ela assume com vida cheia e continua do mesmo ponto do turno. */
@@ -37,13 +46,15 @@ export class Combate extends Tabuleiro {
     u.vida = this.face(u).vida + (p.extra || 0); this.diz(`${this.nome(u)} aparece no lugar.`, { h: u.h, k: 'troca', a: u.id });
   }
   *derrota(u, autor = {}) {
-    const face = this.face(u), tipo = this.peca(u.peca).tipo, h = u.h, nome = this.nome(u), inimiga = autor.lado && this.inimigo(autor.lado, u.dono);
+    const face = this.face(u), tipo = this.peca(u.peca).tipo, h = u.h, nome = this.nome(u), inimiga = autor.lado && this.inimigo(autor.lado, u.dono), base = this.nomeBase(u), chefe = this.chefe(u);
     this.diz(`${nome} é derrotad${/minion/.test(tipo) || this.heroi(u) ? 'o' : 'a'}.`, { h, forte: 1, k: 'morre', a: u.id });
     if (/^Mercado/.test(this.peca(u.peca).conjunto) && tipo !== 'hero') this.descarteMercado.push(u.peca);
     if (u.item) { this.itens.push({ n: u.item, h }); this.diz(`A Pesquisa ${u.item} fica no hex.`, { h }); u.item = null; }
     if (inimiga && autor.u && tipo === 'minion' && !/^Mercado/.test(this.peca(u.peca).conjunto) && this.tem(autor.u, 'Capture') && this.capturados[autor.lado].length < 3) { this.capturados[autor.lado].push(u.peca); this.diz(`Capture: ${nome} fica preso até o gate ${autor.lado === 'eu' ? 'da ' + this.cen.jogador : 'dos ' + this.cen.ia} levar dano.`, { h }); }
+    if (this.cen.sem_volta && u.dono === 'eu' && tipo === 'minion' && this.peca(u.peca).conjunto === this.cen.jogador) this.removidos.set(u.peca, (this.removidos.get(u.peca) || 0) + 1);
     this.sai(u); if (tipo === 'hero') this.mortos.push(u.peca);
-    if (tipo === 'hero' && u.dono === 'eu' && this.cen.heroi) this.acaba(false, `${nome} foi derrotado. O cenário está perdido.`);
+    if (chefe) this.cumpre('heroi');
+    if (tipo === 'hero' && u.dono === 'eu' && (this.cen.heroi || this.cen.protege === base)) this.acaba(false, `${nome} foi derrotado. O cenário está perdido.`);
     if (inimiga && autor.lado === 'eu') yield* this.recompensa(face.recompensa, h, nome);
     if (inimiga && autor.u) { yield* this.sobeNivel(autor.u); yield* this.assistem(autor.u); }
   }
@@ -66,7 +77,7 @@ export class Combate extends Tabuleiro {
     if (u.fora || !this.heroi(u)) return;
     if (u.dono === 'ia') {
       if (!this.chefe(u) && u.melhorias.length >= this.capacidade(u)) return;
-      const m = this.chefe(u) && this.cen.heroi_ia.nivel === 'alterna' && u.melhorias.at(-1) !== 'alcance' ? 'alcance' : 'ataque';
+      const n = this.chefe(u) && this.cen.heroi_ia.nivel, m = n === 'fortificação' ? n : n === 'alterna' && u.melhorias.at(-1) !== 'alcance' ? 'alcance' : 'ataque';
       u.melhorias.push(m); this.diz(`${this.nome(u)} ganha uma melhoria de ${m}.`, { h: u.h, k: 'nivel', a: u.id }); return;
     }
     if (u.dono !== 'eu') return;
@@ -89,10 +100,11 @@ export class Combate extends Tabuleiro {
     if (s.dono === 'eu' && this.posto.includes(s.h)) this.acaba(false, `Você perdeu ${this.onde(s)}, uma spire do posto. O cenário está perdido.`);
     if (autor.lado === 'eu' && s.dono === 'ia') yield* this.recompensa(this.face(s).recompensa, s.h, this.nome(s));
     if (autor.u && autor.lado !== s.dono) { yield* this.sobeNivel(autor.u); yield* this.assistem(autor.u); }
+    if (s.dono === 'ia' && !this.spires.some(x => x.dono === 'ia')) this.cumpre('todas_spires');
     if (s.posto) { if (!this.spires.some(x => x.posto)) this.cumpre('posto'); if (this.marca.eu === s.id) yield* this.escolheMarca('eu'); }
   }
   /** Um objetivo que vale assim que acontece. O renown só conta se o cenário não for perdido. */
-  cumpre(op) { const o = this.cen.objetivos.find(o => o.op === op); if (!o || this.cumpridos.has(op)) return; this.cumpridos.add(op); this.diz(`Objetivo cumprido: ${o.texto} O cenário continua; não perca.`, { forte: 1, eu: 1, k: 'objetivo' }); }
+  cumpre(op, resto = ' O cenário continua; não perca.') { const o = this.cen.objetivos.find(o => o.op === op); if (!o || this.cumpridos.has(op)) return; this.cumpridos.add(op); this.diz(`Objetivo cumprido: ${o.texto}${resto}`, { forte: 1, eu: 1, k: 'objetivo' }); }
   *fereSpire(s, n, autor) { if (!s.fora && n >= (s.melhorias.at(-1) === 'fortificação' ? 2 : 1)) yield* this.tiraMelhoria(s, autor); else if (!s.fora) this.diz(`${this.onde(s)} não perde nada.`, { h: s.h, k: 'nada', a: s.id }); }
   *fereGate(l, n) {
     if (n <= 0) return;
@@ -108,7 +120,7 @@ export class Combate extends Tabuleiro {
   // ---- alvos
   /** Quanto um ataque tira, já com os talentos de quem recebe. `bruto` é o valor antes deles. */
   reduz(alvo, bruto, de) {
-    if (bruto <= 0) return 0;
+    if (bruto <= 0 || this.poupa(alvo, de)) return 0;
     let n = bruto;
     if (this.tem(alvo, 'Evasive') && !de.spire && this.tem(de, '# Range')) n = Math.min(n, 1);
     if (this.tem(alvo, 'Armored')) n--;
@@ -159,7 +171,7 @@ export class Combate extends Tabuleiro {
     }
     x.atacadaPor = u.dono;
     if (this.tem(u, 'Eager') && !this.heroi(x) && x.dono !== 'neutro') { // landmark minions não se movem
-      const a = u.h; u.h = x.h; x.h = a; u.poleiro = x.poleiro = false; this.diz(`${this.nome(u)} troca de lugar com ${this.nome(x)}.`, { h: u.h, k: 'desloca', q: u.id, a: x.id }); yield* this.aoEntrar(x); if (!u.fora) yield* this.aoEntrar(u); if (u.fora || x.fora) return;
+      const a = u.h; u.h = x.h; x.h = a; this.leva(u); this.leva(x); u.poleiro = x.poleiro = false; this.diz(`${this.nome(u)} troca de lugar com ${this.nome(x)}.`, { h: u.h, k: 'desloca', q: u.id, a: x.id }); yield* this.aoEntrar(x); if (!u.fora) yield* this.aoEntrar(u); if (u.fora || x.fora) return;
     }
     const trocas = x.trocas || 0, dano = this.reduz(x, this.ataque(u, x), u), alvoH = x.h;
     let revida = !x.revidou && !(x.dono !== 'neutro' && this.fogueira[x.dono] && this.heroi(x));
@@ -185,7 +197,8 @@ export class Combate extends Tabuleiro {
   /** Quem o Summon chamaria agora. */
   invocada() { return [this.cen.waves[this.wave - 1]?.invoca?.replace('*', ''), 'Grizzled Oak', 'Ogregrowth', 'Treed', 'Vineherald', 'War Briar'].map(n => this.pecaFaccao(n)).find(p => p && this.noBarracks(p.id) > 0); }
   /** O que `n` de dano faz com a unidade, para quem joga saber antes de escolher: { cai, chama, texto }. */
-  previsao(u, n) {
+  previsao(u, n, de) {
+    if (this.poupa(u, de)) return { cai: false, chama: null, texto: 'não sofre dano (Peaceful)' };
     const f = Math.min(n, this.conta(u, 'fortificação')), vida = u.vida - (n - f), cai = vida <= 0, p = !cai && n > f && vida === 1 && u.dono === 'ia' && this.tem(u, 'Summon') && this.invocada(), chama = p ? this.nome({ peca: p.id, lado: 1 }) : null;
     return { cai, chama, texto: cai ? `cai${u.grupo?.length ? `, e ${this.nome(u.grupo[0])} assume o lugar` : ''}` : chama ? `fica com 1 de vida e invoca ${chama}` : `${f ? 'perde fortificação e ' : ''}fica com ${vida} de vida` };
   }
@@ -195,10 +208,10 @@ export class Combate extends Tabuleiro {
     const perto = this.unidades.filter(y => y !== alvo && y !== de && vizinhos(h).includes(y.h) && !(y.dono !== 'neutro' && this.fogueira[y.dono] && this.heroi(y)));
     if (vizinhos(h).includes(de.h) && !de.spire) perto.push(de);
     if (!perto.some(y => this.inimigo(y.dono, de.dono))) return;
-    if (de.dono === 'eu' && !(yield* this.confirma(`Splash: 1 de dano em ${perto.map(y => this.nome(y)).join(', ')}?`, 'Usar o Splash', 'Não usar', { hexes: perto.map(y => y.h), avisos: perto.map(y => { const p = this.previsao(y, 1); return this.avisoDe(y, p.texto, y.dono === 'eu' || p.chama); }) }))) return;
+    if (de.dono === 'eu' && !(yield* this.confirma(`Splash: 1 de dano em ${perto.map(y => this.nome(y)).join(', ')}?`, 'Usar o Splash', 'Não usar', { hexes: perto.map(y => y.h), avisos: perto.map(y => { const p = this.previsao(y, 1, de); return this.avisoDe(y, p.texto, y.dono === 'eu' || p.chama); }) }))) return;
     for (const y of perto) yield* this.fere(y, 1, this.inimigo(y.dono, de.dono) ? autor : {});
   }
-  forcaDoGate(l, perto) { return l === 'eu' && this.avancou('Stronghold', perto ? 3 : 2) ? 3 : 1; }
+  forcaDoGate(l, perto) { if (l === 'ia' && this.avancosIA.has('Sharpener1')) return 2; return l === 'eu' && this.avancou('Stronghold', perto ? 3 : 2) ? 3 : 1; }
   *atacaGate(u, l) {
     const perto = this.dist(u.h, this.gate(l)) === 1, n = this.ataque(u), topo = l === 'eu' && this.fila.eu[0];
     this.diz(`${this.onde(u)} ataca o gate ${l === 'eu' ? 'da ' + this.cen.jogador : 'dos ' + this.cen.ia}.`, { h: this.gate(l), de: u.h, k: 'ataca', q: u.id, a: 'gate:' + l });
@@ -227,9 +240,10 @@ export class Combate extends Tabuleiro {
     }, m = Math.min(...alvos.map(nota));
     return alvos.filter(u => nota(u) === m);
   }
-  dados_(s) { const l = Array.from({ length: this.conta(s, 'ataque') }, () => +this.rola(this.dadoSpire, s.dono === 'eu' ? 'o tiro das suas torres' : 'o tiro das torres inimigas')); return { l, n: l.reduce((a, b) => a + b, 0) }; }
+  /** Os dados de um tiro. Com Spire Precision, o lado vazio das torres inimigas vale 1. */
+  dados_(s) { const vazio = s.dono === 'ia' && this.avancosIA.has('Sharpener2') ? 1 : 0, l = Array.from({ length: this.conta(s, 'ataque') }, () => +this.rola(this.dadoSpire, s.dono === 'eu' ? 'o tiro das suas torres' : 'o tiro das torres inimigas') || vazio); return { l, n: l.reduce((a, b) => a + b, 0) }; }
   *atira(s, u) {
-    const { l, n } = this.dados_(s), h = u.h, autor = { lado: s.dono }, d = this.reduz(u, n, s);
+    const { l, n } = this.dados_(s), h = u.h, autor = { lado: s.dono, s }, d = this.reduz(u, n, s);
     this.diz(`${this.onde(s)} atira em ${this.onde(u)}: ${l.join(' + ')}${d !== n ? `, ${d} de dano` : ''}.`, { h, de: s.h, k: 'tiro', dados: l, n: d, q: s.id, a: u.id });
     if (d > 0) yield* this.fere(u, this.tem(s, 'Poison') ? Math.floor(u.vida / 2) : d, autor);
     if (this.tem(s, 'Splash')) yield* this.splash(s, h, u, autor);
