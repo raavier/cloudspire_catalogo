@@ -10,7 +10,7 @@ kbd{font:700 11px 'Alegreya Sans',sans-serif;margin-left:8px;padding:2px 6px;bor
 #topo>a{text-decoration:none;padding:6px 8px;font-size:20px}.wave{font-family:var(--tit);font-weight:700;color:var(--a);white-space:nowrap;display:flex;gap:8px;align-items:center;font-size:15px}
 .pontos{display:flex;gap:4px}.pontos i{width:8px;height:8px;transform:rotate(45deg);border:1px solid var(--a)}.pontos .cheio{background:var(--a)}
 .fases{display:flex;list-style:none;margin:0 auto;padding:0;gap:3px}.fases li{margin:0;padding:4px 11px;border-radius:14px;color:var(--s);cursor:help}.fases .foi{opacity:.55}.fases .agora{background:var(--a);color:var(--at);font-weight:700}
-.medidas{display:flex;gap:12px;margin-left:auto}.medida{display:flex;gap:5px;align-items:center;white-space:nowrap}.medida b{font-size:18px;font-variant-numeric:lining-nums tabular-nums}.medida small{color:var(--s)}
+.medidas{display:flex;gap:12px;margin-left:auto}.medida{display:flex;gap:5px;align-items:center;white-space:nowrap}.medida b{font-size:18px;font-variant-numeric:lining-nums tabular-nums}.medida small{color:var(--s)}.builds{background:none;border:0;padding:6px 4px;margin:-6px 0;min-height:36px;font:inherit;color:inherit;cursor:pointer}.builds .ic{fill:var(--a)}.builds small{text-decoration:underline dotted;text-underline-offset:3px}.builds.zero{opacity:.55}
 
 /* mapa */
 #mapaBox{position:relative;min-width:0;min-height:0;overflow:hidden;background:radial-gradient(ellipse at 50% 35%,#3b4470,#1c1f36 55%,#0e0f19)}#mapa{display:block;width:100%;height:100%;touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab}
@@ -87,7 +87,7 @@ kbd{font:700 11px 'Alegreya Sans',sans-serif;margin-left:8px;padding:2px 6px;bor
 
 @media(min-width:860px){#vJogo{grid-template:auto minmax(0,1fr)/minmax(0,1fr) 420px}#topo{grid-column:1/-1}#painel{border-top:0;border-left:1px solid var(--bronze)}#folha{position:absolute;max-height:94%;inset:auto auto 12px 12px;width:360px;border:1px solid var(--a);border-radius:14px}}
 @media(max-width:1080px){.fases li:not(.agora){display:none}}
-@media(max-width:859px){#painel.em-cena #forcas,#painel.em-cena #mesa{display:none}kbd{display:none}#cena ol{max-height:none}.medida small{display:none}.forca header b{min-width:58px}.lc.versus .rosto{width:58px;height:58px}#faixa{bottom:6px;padding:5px 12px}#faixa b{font-size:15px}#faixa span{display:none}}
+@media(max-width:859px){#painel.em-cena #forcas,#painel.em-cena #mesa{display:none}kbd{display:none}#cena ol{max-height:none}.medida small{display:none}.medidas{gap:7px}.medida{gap:3px}.medida b{font-size:16px}.builds{padding:6px 0}#topo{gap:4px 8px;padding:6px 8px}.pontos i{margin:0 -1px}.forca header b{min-width:58px}.lc.versus .rosto{width:58px;height:58px}#faixa{bottom:6px;padding:5px 12px}#faixa b{font-size:15px}#faixa span{display:none}}
 @media(prefers-reduced-motion:reduce){.ficha-m,.gate-m,.lc{transition:none}#mapa .sobe{animation:none}}
 
 /* o livro do cenário: história e regras */

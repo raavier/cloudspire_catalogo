@@ -16,7 +16,7 @@ export const TRACO = {
   source: 'M0-10C5-3 7.5 0 7.5 3.4A7.5 6.6 0 0 1-7.5 3.4C-7.5 0-5-3 0-10Z',
   cp: 'M-8-2V-8H-4V-5H-2V-8H2V-5H4V-8H8V-2L6 0V9H-6V0Z',
   gate: 'M-9 9V-8H-5V-5H-2V-8H2V-5H5V-8H9V9H3V4A3 3 0 0 0-3 4V9Z',
-  dado: 'M-8-8H8V8H-8Z',
+  dado: 'M-8-8H8V8H-8Z', obra: 'M-9-9H4L9-5V-2H2V10H-3V-2H-9Z',
   pesquisa: 'M-7-9H4L8-5V9H-7ZM-4-4V-2H4V-4ZM-4 0V2H5V0ZM-4 4V6H2V4Z',
   segue: 'M-6-8 7 0-6 8Z', mapa: 'M0-9.5 8.2-4.7V4.7L0 9.5-8.2 4.7V-4.7Z', olho: 'M-10 0C-5-7 5-7 10 0 5 7-5 7-10 0Z', estrela: 'M0-10 2.6-3.3 9.6-3 4 1.4 6 8.2 0 4.3-6 8.2-4 1.4-9.6-3-2.6-3.3Z',
 };

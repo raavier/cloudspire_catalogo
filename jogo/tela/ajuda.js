@@ -3,7 +3,7 @@ export const FASES = [['Event', 'Evento', 'Um dado dá um reforço aos inimigos.
 
 const PERGUNTAS = [
   [/^Comprar no market/, 'O que você compra fica guardado até ser usado. Source que sobra passa para a fase Build.'],
-  [/^Fase Build/, 'Torres só cabem em Source wells sob a sua influência. O que você não gastar fica para depois.'],
+  [/^Fase Build/, 'Torres só cabem em Source wells sob a sua influência. Aqui não há limite de vezes, só de Source. O que você não gastar fica para depois.'],
   [/^Construir qual/, 'As melhorias de uma torre são também a vida dela: cada golpe tira a de baixo.'],
   [/ordem ficam/, 'A última da lista é a primeira a sair quando a torre leva um golpe. Fortificação só sai com 2 de dano ou mais.'],
   [/^Qual avanço/, 'Avanços valem até o fim da partida.'],
@@ -19,7 +19,7 @@ const PERGUNTAS = [
   [/^Ataque: qual/, 'Minions são obrigados a atacar, se puderem. Quem sobrevive ao golpe revida, uma vez por turno.'],
   [/sobe de nível/, 'Ataque soma 1 ao golpe e não se gasta. Fortificação absorve 1 de dano e some.'],
   [/Promover\?/, 'O lado promovido é mais forte, mas as melhorias que ele tem agora saem.'],
-  [/^Começo do turno/, 'Ações opcionais. "Seguir" passa direto para o movimento.'],
+  [/^Começo do turno/, 'Ações opcionais. "Seguir" passa direto para o movimento. Construir ou melhorar uma torre aqui gasta um dos 2 builds da batalha.'],
   [/ataca o seu gate/, 'Quem estiver no topo da pilha pode receber o golpe no lugar do gate.'],
   [/^Quem da IA se move/, 'Os inimigos seguem regras fixas. Quando há empate na ordem, você decide.'],
   [/As opções avançam o mesmo tanto|mesma distância/, 'Os caminhos são equivalentes para os inimigos, então quem decide é você. Escolha o que mais ajuda o seu lado.'],
@@ -55,6 +55,16 @@ const PERGUNTAS = [
 ];
 export const ajudaDa = t => PERGUNTAS.find(([r]) => r.test(t))?.[1];
 
+/** O que o contador de builds do cabeçalho quer dizer. `n`: quantos restam; `torres`: quantas você tem. */
+export const BUILDS = (n, torres) => [
+  n === 2 ? 'Os 2 builds desta wave estão livres.' : n === 1 ? 'Resta 1 build nesta wave.' : 'Você já usou os 2 builds desta wave.',
+  'Valem na Batalha, no começo do seu turno: cada um constrói uma torre ou melhora uma, e os dois cabem no mesmo turno. Você ainda paga o Source.',
+  'Voltam a ser 2 a cada wave. Os que sobram não acumulam.',
+  'Na fase Obras não há esse limite: faça quantas construções e melhorias o seu Source pagar.',
+  'O que uma unidade constrói por um talento, como o Builder do architect, não gasta build.',
+  `Você tem ${torres} de 6 torres, que é o máximo no solo.`,
+];
+
 /** Por que aquilo aconteceu. */
 export const PORQUE = {
   posto: { ia: 'Com uma spire sua no posto, os minions deles vão a ela, não ao seu gate.', eu: 'Seus minions avançam rumo à spire marcada do posto. Quando as três caírem, vão ao gate inimigo.' },
@@ -63,5 +73,6 @@ export const PORQUE = {
   luta: { ia: 'O alvo que sobrevive revida, se ainda não revidou neste turno.', eu: 'O alvo que sobrevive revida, se ainda não revidou neste turno.' },
   bomba: { ia: 'O elfinkaze voa até o herói, explode e sai do jogo.' },
   evento: { ia: 'O dado do começo da wave quase sempre ajuda os inimigos.' },
+  neglected: 'Só restavam forsaken, e eles sozinhos não seguram a wave. Continuam no mapa, no mesmo hex, e voltam a agir na próxima.',
   fimwave: { ia: 'A batalha acaba quando não resta minion em jogo. Torres e heróis continuam onde estão.' },
 };

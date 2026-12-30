@@ -3,7 +3,7 @@
 import { nomeHex } from './motor/mapa.js';
 import { REVISAO } from './motor/partida.js';
 import { $, el, poe, icone, rosto, rico } from './tela/util.js';
-import { FASES, ajudaDa, PORQUE } from './tela/ajuda.js';
+import { FASES, ajudaDa, PORQUE, BUILDS } from './tela/ajuda.js';
 import { PartidaFilmada, retrato, filma, cenas, acha, doNovo } from './tela/cenas.js';
 import * as M from './tela/mapa.js';
 import * as K from './tela/cartao.js';
@@ -74,8 +74,10 @@ function linhaCena(c, e, i) {
   if (e.k === 'ataca' && i === 0) return el('li', { ...a, class: a.class + ' versus' }, caraDe(c, e.q), icone('ataque'), caraDe(c, e.a));
   return el('li', { ...a, class: a.class + ' texto' }, SINAIS[e.k] && icone(SINAIS[e.k]), el('span', {}, e.t));
 }
+/** A wave acabou com forsaken no mapa e nenhum outro minion de facção. */
+const soForsaken = E => { const l = E.unidades.filter(u => u.dono !== 'neutro' && !P.heroi(u) && !P.tem(u, 'Precious')); return l.length > 0 && l.every(u => P.tem(u, 'Neglected')) && E.wave < P.cen.waves.length; };
 function painelCena() {
-  const c = filme.l[filme.i], quem = c.vez ? `Turno ${P.de(c.vez)}` : `Wave ${Math.max(1, c.passos[0].E.wave)}`, n = filme.l.length, semRevide = c.tipo === 'luta' && (gateDe(c.passos[0].a) || fichaDa(c, c.passos[0].a)?.spire), pq = semRevide ? (gateDe(c.passos[0].a) ? null : 'Torre não revida. Cada golpe tira a melhoria de baixo; sem nenhuma, ela cai.') : (c.tipo === 'mov' && c.passos[0].E.marca[c.dono] ? PORQUE.posto : PORQUE[c.tipo])?.[c.dono] || (c.tipo === 'wave' && cenario().waves[c.passos[0].E.wave - 1] ? 'Wave ' + I.textoWave(P.cen, c.passos[0].E.wave - 1) : null); filme.pronta = false;
+  const c = filme.l[filme.i], quem = c.vez ? `Turno ${P.de(c.vez)}` : `Wave ${Math.max(1, c.passos[0].E.wave)}`, n = filme.l.length, semRevide = c.tipo === 'luta' && (gateDe(c.passos[0].a) || fichaDa(c, c.passos[0].a)?.spire), pq = semRevide ? (gateDe(c.passos[0].a) ? null : 'Torre não revida. Cada golpe tira a melhoria de baixo; sem nenhuma, ela cai.') : (c.tipo === 'fimwave' && soForsaken(c.passos[0].E) ? { [c.dono]: PORQUE.neglected } : c.tipo === 'mov' && c.passos[0].E.marca[c.dono] ? PORQUE.posto : PORQUE[c.tipo])?.[c.dono] || (c.tipo === 'wave' && cenario().waves[c.passos[0].E.wave - 1] ? 'Wave ' + I.textoWave(P.cen, c.passos[0].E.wave - 1) : null); filme.pronta = false;
   const darb = c.tipo === 'mov' && c.dono === 'ia' && c.passos.some(e => e.k === 'anda' && P.chefe(fichaDa(c, e.q)));
   const cena = el('div', { id: 'cena', class: `${c.vez || ''} t-${c.tipo}` }, el('p', { class: 'olho' }, quem, el('span', {}, `${filme.i + 1} de ${n}`)), el('h2', { 'aria-live': 'polite' }, tituloDa(c)), el('ol', { class: 'rola' }, c.passos.map((e, i) => linhaCena(c, e, i))), pq && el('p', { class: 'porque' }, pq, darb && ` ${P.cen.heroi_ia.nome} vai atrás ${P.cen.heroi ? 'do seu herói' : 'da sua unidade mais próxima'}.`),
     el('div', { class: 'cont' }, el('button', { class: 'pri', id: 'segue', onclick: adiante }, 'Continuar', el('kbd', {}, 'espaço')), n - filme.i > 1 && el('button', { onclick: acabou }, 'Pular tudo'), !filme.revendo && P.podeDesfazer && botaoVolta()), seletor());
@@ -168,7 +170,7 @@ function mesa() {
 function topo() {
   const w = Math.max(1, E.wave), i = FASES.findIndex(f => f[0] === E.fase), m = (c, t, v) => el('span', { class: 'medida ' + c, title: t }, icone(c), el('b', {}, String(v)), el('small', {}, t));
   poe($('#topo'), el('a', { href: '#', onclick(e) { e.preventDefault(); inicio(); }, 'aria-label': 'Sair da partida' }, '←'), el('span', { class: 'wave' }, `Wave ${w}`, el('span', { class: 'pontos', 'aria-hidden': 'true' }, P.cen.waves.map((_, k) => el('i', { class: k < w ? 'cheio' : null })))),
-    el('ol', { class: 'fases' }, FASES.map(([n, t, d], k) => el('li', { class: k === i ? 'agora' : k < i ? 'foi' : null, title: `${n}: ${d}`, 'aria-current': k === i ? 'step' : null }, t))), el('span', { class: 'medidas' }, O.naConta() && el('i', { id: 'nuvem', class: O.agora(), title: I.situacao(O.agora()) }), E.cp != null && m('cp', 'CP', E.cp), m('source', 'Source', `${E.source}/${P.teto}`)));
+    el('ol', { class: 'fases' }, FASES.map(([n, t, d], k) => el('li', { class: k === i ? 'agora' : k < i ? 'foi' : null, title: `${n}: ${d}`, 'aria-current': k === i ? 'step' : null }, t))), el('span', { class: 'medidas' }, O.naConta() && el('i', { id: 'nuvem', class: O.agora(), title: I.situacao(O.agora()) }), el('button', { class: 'medida builds' + (E.builds ? '' : ' zero'), id: 'builds', title: 'Builds da batalha que restam nesta wave', 'aria-label': `Builds da batalha: restam ${E.builds} de 2. O que são?`, onclick: () => dialogo(el('h2', {}, `Builds da batalha: ${E.builds} de 2`), el('ul', {}, BUILDS(E.builds, P.minhasSpires().length).map(t => el('li', {}, t)))) }, icone('obra'), el('b', {}, `${E.builds}/2`), el('small', {}, 'Builds')), E.cp != null && m('cp', 'CP', E.cp), m('source', 'Source', `${E.source}/${P.teto}`)));
 }
 function desenha() { K.some(); fechaFolha(); topo(); forcas(); painel(); mesa(); }
 /** Desfaz a última escolha. O motor só deixa enquanto nada novo tiver aparecido. */
