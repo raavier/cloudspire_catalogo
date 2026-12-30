@@ -106,7 +106,14 @@ export class Partida extends Fases {
       if (o.minions) { feitos = true; yield* this.moveMinions('ia'); } else { o.u.jaFoi = true; if (this.heroi(o.u)) yield* this.moveHeroiIA(o.u); else yield* this.moveElfin(o.u); }
       this.confereWave();
     }
-    yield* this.ataquesIA(u => this.tem(u, 'Quick Strike')); yield* this.spiresAtiram(); yield* this.ataquesIA(() => true);
+    yield* this.ataquesIA(u => this.tem(u, 'Quick Strike')); yield* this.spiresAtiram(); yield* this.ataquesIA(() => true); this.explicaParados();
+  }
+  /** Herói da IA que tem alguém ao alcance e não ataca, porque não causaria dano: o diário diz por quê, uma vez para cada situação. Não muda nada na partida. */
+  explicaParados() {
+    for (const u of this.ativas('ia').filter(u => this.heroi(u) && !u.atacou && !u.fora)) {
+      const t = this.alvos(u).find(t => t.tipo === 'heroi' && t.dano <= 0) || this.alvos(u).find(t => t.tipo === 'minion' && t.dano <= 0), chave = t ? `${t.x.id} ${this.ataque(u)}` : ''; if (u.calado === chave) continue; u.calado = chave;
+      if (t) this.diz(`${this.nome(u)} não ataca ${this.nome(t.x)}: causaria 0 de dano${this.tem(t.x, 'Armored') ? ', por causa do Armored' : ''}.`, { h: u.h, k: 'nada', a: u.id });
+    }
   }
   alvosIA(u) {
     let l = this.alvos(u), nota; const spire = { gate: 0, heroi: 1, spire: 2, minion: 3, landmark: 4 };

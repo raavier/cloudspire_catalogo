@@ -1,0 +1,28 @@
+// Regras do Firestore das coleções cs_, contra o emulador. As regras são uma só para os dois apps e ficam em mk_catalogo/firestore.rules.
+// Numa pasta com um firebase.json: REGRAS=/caminho/firestore.rules npx firebase-tools emulators:exec --only auth,firestore --project demo-cs "node --test /caminho/testes/regras.test.mjs"
+import{test,before}from'node:test';import assert from'node:assert/strict';import{readFileSync}from'node:fs';
+const P=process.env.GCLOUD_PROJECT||'demo-cs',AU=`http://${process.env.FIREBASE_AUTH_EMULATOR_HOST}/identitytoolkit.googleapis.com/v1`,FS=`http://${process.env.FIRESTORE_EMULATOR_HOST}/v1`,R=`projects/${P}/databases/(default)/documents`;
+const j=async(u,m,b,t)=>{const r=await fetch(u,{method:m,headers:{'Content-Type':'application/json',...(t?{Authorization:`Bearer ${t}`}:{})},body:b&&JSON.stringify(b)});return{s:r.status,d:await r.json().catch(()=>({}))}};
+const v=x=>typeof x==='number'?{integerValue:String(x)}:{stringValue:x},f=o=>Object.fromEntries(Object.entries(o).map(([k,x])=>[k,v(x)]));
+let n=0;const conta=async()=>{const email=`p${Date.now()}${n++}@exemplo.test`,{d}=await j(`${AU}/accounts:signUp?key=x`,'POST',{email,password:'abcdef',returnSecureToken:true});return{uid:d.localId,t:d.idToken,email}};
+const grava=(p,c,o,mais={})=>j(`${FS}/${R}:commit`,'POST',{writes:[{update:{name:`${R}/${c}`,fields:f(o)},...mais}]},p?.t).then(r=>r.s),muda=(p,c,o)=>grava(p,c,o,{updateMask:{fieldPaths:Object.keys(o)},currentDocument:{exists:true}});
+const apaga=(p,c)=>j(`${FS}/${R}:commit`,'POST',{writes:[{delete:`${R}/${c}`}]},p?.t).then(r=>r.s),le=(p,c)=>j(`${FS}/${R}/${c}`,'GET',null,p?.t).then(r=>r.s);
+const procura=(p,c,k,x)=>j(`${FS}/${R}:runQuery`,'POST',{structuredQuery:{from:[{collectionId:c}],where:{fieldFilter:{field:{fieldPath:k},op:'EQUAL',value:v(x)}}}},p?.t).then(r=>r.s===200?r.d.filter(x=>x.document).length:r.s);
+let adm,robo,ana,bia,fora;const id=()=>`t${Date.now().toString(36)}${n++}`;
+before(async()=>{[adm,robo,ana,bia,fora]=await Promise.all([1,2,3,4,5].map(conta));
+ const regras=readFileSync(process.env.REGRAS||new URL('../../mk_catalogo/firestore.rules',import.meta.url),'utf8').replace(/(admin\(\) \{[^\n]*uid in \[')[^']*/,`$1${adm.uid}`).replace(/(robo\(\) \{[^\n]*uid in \[')[^']*/,`$1${robo.uid}`);
+ const r=await j(`http://${process.env.FIRESTORE_EMULATOR_HOST}/emulator/v1/projects/${P}:securityRules`,'PUT',{rules:{files:[{name:'firestore.rules',content:regras}]}});assert.equal(r.s,200,JSON.stringify(r.d));
+ for(const p of[ana,bia,fora]){p.nome=id();const w=(c,o)=>({update:{name:`${R}/${c}`,fields:f(o)},currentDocument:{exists:false}});assert.equal((await j(`${FS}/${R}:commit`,'POST',{writes:[w(`pessoas/${p.uid}`,{apelido:p.nome,email:p.email,estado:'aprovado'}),w(`apelidos/${p.nome}`,{uid:p.uid})]},p.t)).s,200)}
+ assert.equal(await muda(adm,`pessoas/${fora.uid}`,{estado:'recusado'}),200)});
+test('partidas: cada um só as suas; o robô lê e não grava',async()=>{const c='cs_partidas/'+id(),o={login:ana.nome,estado:'jogando',ts:1,json:'{}'};
+ assert.equal(await le(ana,c),404,'a que ainda não existe');assert.equal(await grava(ana,c,o),200);assert.equal(await grava(ana,c,{...o,estado:'fim',ts:2}),200);for(const[p,s]of[[ana,200],[robo,200],[adm,200],[bia,403],[fora,403],[null,403]])assert.equal(await le(p,c),s);
+ assert.equal(await grava(bia,c,{...o,login:bia.nome}),403,'não toma a de outro');assert.equal(await grava(bia,'cs_partidas/'+id(),o),403,'nem cria em nome de outro');assert.equal(await grava(ana,c,{...o,login:bia.nome}),403);assert.equal(await grava(robo,c,o),403);assert.equal(await grava(fora,'cs_partidas/'+id(),{...o,login:fora.nome}),403);
+ for(const x of[{estado:'aberta'},{ts:'1'},{extra:'x'},{json:'x'.repeat(500000)}])assert.equal(await grava(ana,'cs_partidas/'+id(),{...o,...x}),403);assert.equal(await grava(ana,'cs_partidas/A',o),403);assert.equal(await apaga(ana,c),403);
+ assert.equal(await procura(ana,'cs_partidas','login',ana.nome),1);assert.equal(await procura(bia,'cs_partidas','login',ana.nome),403);assert.equal(await le(bia,'cs_partidas'),403);assert.equal(await le(robo,'cs_partidas'),200)});
+test('estatísticas: todos com conta leem; cada um grava as suas',async()=>{const c='cs_estatisticas/'+id(),o={login:ana.nome,cenario:'ignition',venceu:1,renown:1,wave:3,escolhas:150,ts:1};
+ assert.equal(await grava(ana,c,o),200);assert.equal(await grava(ana,c,{...o,ts:2}),200);for(const[p,s]of[[bia,200],[fora,403],[null,403]])assert.equal(await le(p,'cs_estatisticas'),s);
+ assert.equal(await grava(bia,c,{...o,login:bia.nome}),403);assert.equal(await grava(bia,'cs_estatisticas/'+id(),o),403);for(const x of[{venceu:2},{renown:99},{wave:'3'},{extra:1}])assert.equal(await grava(ana,'cs_estatisticas/'+id(),{...o,...x}),403)});
+test('relatos: cada um cria e vê os seus; o robô e quem administra respondem',async()=>{const c='cs_relatos/'+id(),o={autor:ana.nome,tipo:'bug',partida:'',texto:'x',estado:'novo',resposta:'',versao:'11',criado:1,json:'{}'};
+ assert.equal(await grava(ana,c,o),200);for(const[p,s]of[[ana,200],[robo,200],[adm,200],[bia,403],[null,403]])assert.equal(await le(p,c),s);assert.equal(await procura(ana,'cs_relatos','autor',ana.nome),1);assert.equal(await le(robo,'cs_relatos'),200);assert.equal(await le(ana,'cs_relatos'),403);
+ assert.equal(await muda(ana,c,{resposta:'eu mesmo'}),403);assert.equal(await muda(robo,c,{estado:'corrigido',resposta:'feito'}),200);assert.equal(await muda(robo,c,{texto:'outro'}),403);
+ for(const x of[{autor:bia.nome},{tipo:'x'},{estado:'corrigido'},{resposta:'oi'},{texto:''},{texto:'x'.repeat(2001)}])assert.equal(await grava(ana,'cs_relatos/'+id(),{...o,...x}),403)});

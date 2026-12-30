@@ -58,9 +58,15 @@ export function regras(p, d, lado = null) {
 }
 
 // ---- os dois lados
+const libera = { 'Siege Tower': ['Smelter', 1], 'Lance Launcher': ['Smelter', 1] };
+/** Preço, espaço para peças e se já dá para construir. */
+function torre(f) {
+  const n = Object.values(f.melhorias || {}).reduce((a, b) => a + b, 0), cabe = Math.max(0, (f.capacidade || 0) - n), a = libera[f.nome], falta = a && !P.avancou(...a) && P.faccao.estruturas.find(e => e.nome === a[0]).avancos.find(x => x.nivel === a[1]);
+  return `Custa ${f.custo?.source ?? '?'} Source. ${cabe ? `${cabe > 1 ? `Cabem mais ${cabe} peças` : 'Cabe mais 1 peça'}.` : 'Não cabe mais nenhuma peça por compra.'}${falta ? ` Só depois do avanço ${falta.nome} (${a[0]} ${a[1]}, ${falta.custo} Source).` : ''}`;
+}
 function face(p, i) {
   const f = p.lados[i], o = p.lados[1 - i], A = atributos(f), B = o && atributos(o), cor = k => i && B ? (A[k] ?? 0) > (B[k] ?? 0) ? ' sobe' : (A[k] ?? 0) < (B[k] ?? 0) ? ' desce' : '' : '', n = (ic, k) => A[k] != null && num(ic, A[k], k, ic + cor(k));
-  return el('div', { class: 'face' }, el('div', { class: 'quem' }, rosto(f.img), el('b', {}, i ? f.promovido ? 'Lado ★' : 'Outro lado' : 'Lado normal')), el('div', { class: 'nums' }, n('vida', 'vida'), n('ataque', 'ataque'), n('movimento', 'passos'), n('alcance', 'alcance'), f.capacidade > 0 && num('estrela', f.capacidade, f.capacidade > 1 ? 'peças' : 'peça')), f.terreno && el('small', {}, `Anda também em ${f.terreno}.`), p.conjunto === P.cen.ia && f.recompensa?.source && el('small', { class: 'rende' }, `Se você derrotar: ${f.recompensa.source} Source.`));
+  return el('div', { class: 'face' }, el('div', { class: 'quem' }, rosto(f.img), el('b', {}, i ? f.promovido ? 'Lado ★' : 'Outro lado' : 'Lado normal')), el('div', { class: 'nums' }, n('vida', 'vida'), n('ataque', 'ataque'), n('movimento', 'passos'), n('alcance', 'alcance'), p.tipo === 'spire' && Object.entries(f.melhorias || {}).filter(x => x[1]).map(([k, v]) => num(k, v, k)), f.capacidade > 0 && num('estrela', f.capacidade, f.capacidade > 1 ? 'peças' : 'peça')), p.tipo === 'spire' && p.conjunto !== P.cen.ia && el('small', {}, torre(f)), f.terreno && el('small', {}, `Anda também em ${f.terreno}.`), p.conjunto === P.cen.ia && f.recompensa?.source && el('small', { class: 'rende' }, `Se você derrotar: ${f.recompensa.source} Source.`));
 }
 const lista = (p, ia) => {
   const L = new Map(); p.lados.forEach((f, i) => (f.talentos || []).forEach(t => { const v = L.get(t.nome); L.set(t.nome, { t, em: [...v?.em || [], i], n: v && v.t.valor !== t.valor ? `${nomeTal(v.t)} → ${nomeTal(t)}` : nomeTal(t) }); }));
@@ -69,7 +75,7 @@ const lista = (p, ia) => {
 /** A ficha com os dois lados, lado a lado. */
 export function lados(p, d) {
   const f = p.lados[0], fora = P.noBarracks(p.id), q = p.qtd - fora, custo = f.custo?.cp ? `${f.custo.cp} CP` : f.custo?.source ? `${f.custo.source} Source` : null, w = d === 'ia' ? P.cen.waves.flatMap((w, i) => w.ia.flat().some(n => n.replace('*', '') === f.nome) ? [i + 1] : []) : [];
-  return el('div', { class: 'uni cf ' + d }, el('header', {}, el('div', {}, el('h3', {}, f.nome), el('small', {}, [p.tipo === 'hero' ? 'herói' : p.tipo === 'spire' ? 'torre' : 'minion', d === 'eu' && p.tipo !== 'hero' && custo, w.length && `wave${w.length > 1 ? 's' : ''} ${w.join(', ')}`, q > 0 && `${q} em jogo ou na pilha`].filter(Boolean).join(' · ')))),
+  return el('div', { class: 'uni cf ' + d }, el('header', {}, el('div', {}, el('h3', {}, f.nome), el('small', {}, [p.tipo === 'hero' ? 'herói' : p.tipo === 'spire' ? 'torre' : 'minion', d === 'eu' && p.tipo === 'minion' && custo, w.length && `wave${w.length > 1 ? 's' : ''} ${w.join(', ')}`, q > 0 && `${q} em jogo ou na pilha`].filter(Boolean).join(' · ')))),
     el('div', { class: 'faces' }, p.lados.map((_, i) => face(p, i))), viva(p) && el('p', { class: 'evolui' }, icone('estrela'), el('span', {}, evolui(p, d))), regras(p, d), lista(p, d === 'ia'));
 }
 /** Dentro do tabuleiro: quem o avanço promove ou libera, com a ficha de antes e a de depois. */
@@ -87,10 +93,15 @@ function elenco(d) {
   const vem = p => n.has(p.lados[0].nome) || d === 'eu' && p.tipo === 'minion', soltas = d === 'eu' ? [...new Set([...tudo(P).filter(x => x.dono === 'eu').flatMap(x => [x, ...x.grupo || []]).map(x => x.peca), ...P.meus])].map(id => P.peca(id)).filter(p => p.conjunto !== dono(d) && /minion/.test(p.tipo)) : [];
   const ordem = l => l.sort((a, b) => (b.tipo === 'hero') - (a.tipo === 'hero')); return [[...ordem(todas.filter(vem)), ...soltas], todas.filter(p => !vem(p))];
 }
+/** As torres de um lado: as da facção e, das suas, também as compradas no Market. */
+function daFaccao(d) {
+  const J = P.cen, l = P.dados.pecas.filter(p => p.conjunto === dono(d) && p.tipo === 'spire'); if (d === 'eu') return [...l, ...[...new Set([...P.meus, ...P.minhasSpires().map(s => s.peca)])].map(id => P.peca(id)).filter(p => p.tipo === 'spire' && !l.includes(p))];
+  const n = new Set([...Object.values(J.spires).map(x => x.nome), ...J.waves.flatMap(w => (w.construcao || []).map(c => c.nome)), ...P.spires.filter(s => s.dono === 'ia').map(s => P.face(s).nome)]); return l.filter(p => p.lados.some(f => n.has(f.nome)));
+}
 export function todas(d) {
-  const [vem, nao] = elenco(d);
+  const [vem, nao] = elenco(d), torres = daFaccao(d);
   return el('div', { class: 'tabu ' + d }, el('h3', {}, `Unidades ${d === 'eu' ? 'da' : 'dos'} ${dono(d)}`), el('p', {}, d === 'eu' ? 'Quem você pode mandar neste cenário, com os dois lados da ficha. Em verde, o que melhora no lado ★; em vermelho, o que piora.' : 'Quem pode aparecer neste cenário, com os dois lados da ficha.'),
-    el('div', { class: 'obras unis' }, vem.map(p => lados(p, d))), nao.length > 0 && el('p', {}, `Não aparecem neste cenário: ${nao.map(p => p.lados[0].nome).join(', ')}.`));
+    el('div', { class: 'obras unis' }, vem.map(p => lados(p, d))), el('h3', { class: 'sub-t' }, 'Torres'), el('p', {}, d === 'eu' ? 'As melhorias de uma torre são também a vida dela: cada golpe tira a de baixo. Os dois lados usam a mesma ficha.' : 'As que podem aparecer neste cenário.'), el('div', { class: 'obras unis' }, torres.map(p => lados(p, d))), nao.length > 0 && el('p', {}, `Não aparecem neste cenário: ${nao.map(p => p.lados[0].nome).join(', ')}.`));
 }
 export const botao = d => el('button', { class: 'tabu-b', onclick: () => abre(todas(d)) }, icone('vida'), el('b', {}, 'Unidades'));
 /** As waves do cenário, com o rosto de quem vem. */

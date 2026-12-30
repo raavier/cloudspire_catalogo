@@ -1,35 +1,41 @@
 // Tela da partida. As regras estão em motor/ e o desenho em tela/; aqui se junta tudo e se devolve a escolha ao motor.
-/* global Conta, S, lerCatalogo, imagem */
+/* global Conta, S, lerCatalogo */
 import { nomeHex } from './motor/mapa.js';
 import { REVISAO } from './motor/partida.js';
-import { $, el, poe, icone, rosto, rico, le } from './tela/util.js';
+import { $, el, poe, icone, rosto, rico } from './tela/util.js';
 import { FASES, ajudaDa, PORQUE } from './tela/ajuda.js';
 import { PartidaFilmada, retrato, filma, cenas, acha, doNovo } from './tela/cenas.js';
 import * as M from './tela/mapa.js';
 import * as K from './tela/cartao.js';
 import * as T from './tela/tabuleiro.js';
 import * as U from './tela/unidades.js';
+import * as I from './tela/inicio.js';
+import * as O from './online.js';
+import * as Relato from './relato.js';
 
-const VERSAO = 1, GUARDA = 'cs_partida', MELHOR = 'cs_melhor', RITMO = 'cs_ritmo', AVISO = 'cs_aviso';
-let C, P, E, tecla = null, foco = null, filme = null, ultimo = null, pendente = null, abertas = new Set(localStorage.getItem('cs_ritmo') === 'direto' ? ['novas'] : []);
+const RITMO = 'cs_ritmo', AVISO = 'cs_aviso', VERSAO = new URL(import.meta.url).searchParams.get('v') || '';
+let C, P, E, D = null, revendo = false, tecla = null, foco = null, filme = null, ultimo = null, pendente = null, abertas = new Set(localStorage.getItem('cs_ritmo') === 'direto' ? ['novas'] : []);
 
-// ---- guardar no aparelho
-const chave = k => k + ':' + S.login;
-function guarda() { if (P.fim) localStorage.removeItem(chave(GUARDA)); else localStorage.setItem(chave(GUARDA), JSON.stringify({ v: VERSAO, ...P.salvar(), wave: P.wave, quando: Date.now() })); }
+// ---- guardar: D é o documento da partida aberta (ver online.js)
+function guarda() { if (revendo) return; D = { ...D, config: P.config, respostas: [...P.respostas], wave: P.wave, ts: Date.now(), estado: P.fim ? 'fim' : 'jogando', fim: P.fim && { venceu: P.fim.venceu, renown: P.fim.renown, texto: P.fim.texto } }; O.salva(D); }
 
 // ---- começo
-const cenario = () => C.jogo.ignition, porNome = n => C.pecas.find(p => p.lados[0].nome === n);
-function inicio(nota) {
-  para(); P = null; $('#vJogo').hidden = true; const v = $('#vInicio'), J = cenario(), g = le(chave(GUARDA)), m = le(chave(MELHOR)), h = porNome(J.heroi.nome), i = porNome(J.heroi_ia.nome); v.hidden = false; $('#carga').hidden = true;
-  const novo = () => { if (g && !confirm('Começar outra partida apaga a que está em andamento. Continuar?')) return; const [p, linhas] = filma(() => new PartidaFilmada(C, { cenario: 'ignition', semente: crypto.getRandomValues(new Uint32Array(1))[0], revisao: REVISAO })); P = p; guarda(); abre(); if (linhas.length) toca(cenas(linhas, linhas[0].E)); };
-  poe(v, el('p', {}, el('a', { href: '../' }, '← Catálogo')), el('div', { class: 'duelo' }, imagem(h.lados[0].img, 'm', { class: 'eu', alt: h.lados[0].nome }), el('div', {}, el('p', { class: 'olho' }, `Solo · ${J.waves.length} waves · caixa base`), el('h1', {}, J.nome), el('p', { class: 'peq' }, `${J.jogador} contra ${J.ia}`)), imagem(i.lados[0].img, 'm', { class: 'ia', alt: i.lados[0].nome })),
-    nota && el('p', { class: 'aviso' }, nota), el('p', {}, J.resumo),
-    g && el('button', { class: 'pri op', onclick: () => continua(g) }, `Continuar a partida (wave ${g.wave})`), el('button', { class: g ? 'op' : 'pri op', onclick: novo }, g ? 'Começar outra' : 'Começar'),
-    m && el('p', { class: 'peq' }, `Seu melhor resultado: ${m.renown} de renown.`), el('p', { class: 'peq' }, 'A partida fica guardada neste aparelho.'), sobre());
+const cenario = () => P.cen;
+function inicio(nota) { para(); P = null; D = null; I.mostra(nota); }
+function nova(k) {
+  const J = C.jogo[k], config = { cenario: k, semente: crypto.getRandomValues(new Uint32Array(1))[0], revisao: REVISAO, ...(J.herda ? { renown: I.renownDe(J.herda.cenario) || 1 } : {}) };
+  const [p, linhas] = filma(() => new PartidaFilmada(C, config)); P = p; revendo = false; D = { v: 1, id: O.novoId(), cenario: k, criada: Date.now() }; guarda(); abre(); if (linhas.length) toca(cenas(linhas, linhas[0].E));
 }
-function sobre() { const J = cenario(), l = x => el('ul', {}, x.map(t => el('li', {}, t))); return el('details', {}, el('summary', {}, 'Objetivos e regras do cenário'), el('h3', {}, 'Vencer: ao menos um'), l(J.objetivos.map(o => o.texto)), el('h3', {}, 'Perder'), l(J.derrota), el('h3', {}, 'Regras'), l(J.regras), el('h3', {}, 'Dado de evento'), l(J.evento.map((e, i) => `${i * 2 + 1}–${i * 2 + 2}: ${e.texto}`)), el('h3', {}, 'Waves'), l(J.waves.map((_, i) => textoWave(i)))); }
-const textoWave = i => { const J = cenario(), w = J.waves[i]; return `${i + 1}: começa ${w.primeiro === 'eu' ? J.jogador : J.ia}; ${w.cp} CP${w.extra ? ' e um ' + w.extra.replace('*', '★') + ' de graça' : ''}; ${J.ia}: ${w.ia.map(g => g.length > 1 ? `[${g.join(', ')}]` : g[0]).join(', ').replaceAll('*', '★')}.`; };
-function continua(g) { try { if (g.v !== VERSAO) throw 0; P = new PartidaFilmada(C, g.config, g.respostas); } catch { localStorage.removeItem(chave(GUARDA)); return inicio('O jogo mudou desde aquela partida, e ela não pode mais ser continuada.'); } abre(); }
+function continua(d) {
+  try { P = new PartidaFilmada(C, d.config, d.respostas); }
+  catch (e) { console.error(e); Relato.anotaErro(e); P = null; const r = Relato.retrato(d, null, Relato.aparelho()); dialogo(el('h2', {}, 'Não consegui abrir esta partida'), el('p', {}, 'O jogo mudou desde a última jogada dela. Ela continua guardada.'), O.naConta() && el('button', { class: 'op', onclick: () => Relato.janela(r, VERSAO) }, 'Relatar este problema')); return inicio(); }
+  D = d; revendo = d.estado !== 'jogando'; abre();
+}
+/** Uma partida guardada pelos apps até a versão 10 vira um documento como os outros. */
+function daAntiga(g) { const p = new PartidaFilmada(C, g.config, g.respostas); return { v: 1, id: g.id || O.novoId(), cenario: g.config.cenario, config: g.config, respostas: g.respostas, wave: p.wave, criada: g.quando || Date.now(), ts: g.quando || Date.now(), estado: p.fim ? 'fim' : 'jogando', fim: p.fim && { venceu: p.fim.venceu, renown: p.fim.renown, texto: p.fim.texto } }; }
+O.ouve(s => { if (I.visivel()) return I.pinta(); const e = $('#nuvem'); if (e) { e.className = s; e.title = I.situacao(s); } }, d => {
+  if (!P || D?.id !== d.id) return I.pinta(); continua(d); dialogo(el('h2', {}, 'Esta partida avançou em outro aparelho'), el('p', {}, 'Ela foi atualizada para o ponto mais recente. A última escolha feita aqui não valeu.'));
+});
 function abre() { $('#vInicio').hidden = true; $('#vJogo').hidden = false; ultimo = null; foco = null; pendente = null; K.usa(P, C); T.usa(P, C, mostraCorpo); U.usa(P, C, mostraCorpo); M.prepara(P, C, { toca: tocaHex, sobre: sobreHex, ficha: fichaDoHex }); E = retrato(P); M.mostra(E); M.enquadra(); desenha(); M.foca(alvosDoPedido().length ? alvosDoPedido() : [heroiEm()], true); }
 const heroiEm = () => P.unidades.find(u => u.dono === 'eu' && P.heroi(u))?.h || P.gate('eu'), alvosDoPedido = () => [...new Set(P.pedido?.opcoes.flatMap(o => [o.hex, o.de]).filter(Boolean) || [])];
 
@@ -68,7 +74,7 @@ function linhaCena(c, e, i) {
   return el('li', { ...a, class: a.class + ' texto' }, SINAIS[e.k] && icone(SINAIS[e.k]), el('span', {}, e.t));
 }
 function painelCena() {
-  const c = filme.l[filme.i], quem = c.vez ? `Turno ${c.vez === 'eu' ? 'da ' + P.cen.jogador : 'dos ' + P.cen.ia}` : `Wave ${Math.max(1, c.passos[0].E.wave)}`, n = filme.l.length, semRevide = c.tipo === 'luta' && (gateDe(c.passos[0].a) || fichaDa(c, c.passos[0].a)?.spire), pq = semRevide ? (gateDe(c.passos[0].a) ? null : 'Torre não revida. Cada golpe tira a melhoria de baixo; sem nenhuma, ela cai.') : PORQUE[c.tipo]?.[c.dono] || (c.tipo === 'wave' && cenario().waves[c.passos[0].E.wave - 1] ? 'Wave ' + textoWave(c.passos[0].E.wave - 1) : null); filme.pronta = false;
+  const c = filme.l[filme.i], quem = c.vez ? `Turno ${c.vez === 'eu' ? 'da ' + P.cen.jogador : 'dos ' + P.cen.ia}` : `Wave ${Math.max(1, c.passos[0].E.wave)}`, n = filme.l.length, semRevide = c.tipo === 'luta' && (gateDe(c.passos[0].a) || fichaDa(c, c.passos[0].a)?.spire), pq = semRevide ? (gateDe(c.passos[0].a) ? null : 'Torre não revida. Cada golpe tira a melhoria de baixo; sem nenhuma, ela cai.') : PORQUE[c.tipo]?.[c.dono] || (c.tipo === 'wave' && cenario().waves[c.passos[0].E.wave - 1] ? 'Wave ' + I.textoWave(P.cen, c.passos[0].E.wave - 1) : null); filme.pronta = false;
   const darb = c.tipo === 'mov' && c.dono === 'ia' && c.passos.some(e => e.k === 'anda' && P.heroi(fichaDa(c, e.q)));
   const cena = el('div', { id: 'cena', class: `${c.vez || ''} t-${c.tipo}` }, el('p', { class: 'olho' }, quem, el('span', {}, `${filme.i + 1} de ${n}`)), el('h2', { 'aria-live': 'polite' }, tituloDa(c)), el('ol', { class: 'rola' }, c.passos.map((e, i) => linhaCena(c, e, i))), pq && el('p', { class: 'porque' }, pq, darb && ` ${P.cen.heroi_ia.nome} vai atrás do seu herói.`),
     el('div', { class: 'cont' }, el('button', { class: 'pri', id: 'segue', onclick: adiante }, 'Continuar', el('kbd', {}, 'espaço')), n - filme.i > 1 && el('button', { onclick: acabou }, 'Pular tudo'), !filme.revendo && P.podeDesfazer && botaoVolta()), seletor());
@@ -122,7 +128,7 @@ function chip(o, i, n) { const k = /Para onde vai|sem avanço/.test(P.pedido.tex
 function painel() {
   const q = P.pedido, novas = P.log.slice(P.marcaLog || 0), pergunta = el('h2', { id: 'pergunta', 'aria-live': 'polite' }), extra = el('div', { id: 'extra' }), ops = el('div', { id: 'ops' }), pe = el('div', { id: 'pe' }); $('#painel').classList.remove('em-cena'); $('#faixa').hidden = true;
   const vezDe = P.fim ? 'Fim da partida' : P.vez === 'ia' ? `Turno dos ${P.cen.ia}: você decide` : P.vez ? 'Sua vez' : FASES.find(f => f[0] === P.fase)?.[1] || P.fase;
-  if (P.fim) { pergunta.textContent = P.fim.texto; extra.append(el('div', {}, P.fim.objetivos.map(o => el('p', { class: 'certa' }, '✓ ' + o)), el('p', {}, `Renown ganho: ${P.fim.renown}.`)), el('button', { class: 'pri op', onclick: () => inicio() }, 'Voltar ao começo')); }
+  if (P.fim) { pergunta.textContent = P.fim.texto; extra.append(el('div', {}, P.fim.objetivos.map(o => el('p', { class: 'certa' }, '✓ ' + o)), el('p', {}, `Renown ganho: ${P.fim.renown}.`), el('p', { class: 'peq' }, 'A partida fica em Terminadas, na tela inicial, com o diário inteiro.')), el('button', { class: 'pri op', onclick: () => inicio() }, 'Voltar ao começo')); }
   else {
     pergunta.textContent = q.texto; const aj = ajudaDa(q.texto); if (aj) extra.append(el('p', { class: 'porque' }, aj)); if (q.carta) extra.append(el('p', {}, cartaPt(q.carta))); if (q.peca) extra.append(K.daPeca(q.peca, 0, true));
     const l = q.opcoes.map((o, i) => [o, i]).filter(([o]) => !foco || o.hex === foco || o.passa), curtas = l.filter(([o]) => o.hex && !o.t && !o.s && !o.u && !o.m), resto = l.filter(x => !curtas.includes(x)); let n = 0;
@@ -136,7 +142,7 @@ function painel() {
     poe($('#faixa'), el('b', {}, 'Confirme no painel')); $('#faixa').hidden = false; $('#faixa').className = '';
   }
   if (!pendente && !P.podeDesfazer && P.respostas.length && P.novidade) pe.append(el('p', { class: 'peq' }, `Daqui não dá para voltar, porque já apareceu: ${P.novidade}.`)); if (ultimo?.length && !pendente) pe.append(el('button', { onclick: () => toca(ultimo, true) }, '↺ Rever as cenas'));
-  poe($('#quadro'), el('div', { class: 'caixa' + (P.vez === 'ia' ? ' ia' : '') }, el('div', { class: 'cab' }, el('p', { class: 'olho' }, vezDe), !pendente && P.respostas.length > 0 && botaoVolta()), pergunta, extra, ops, pe), el('details', { id: 'novas', open: abertas.has('novas'), ontoggle: lembra('novas') }, el('summary', {}, 'O que acabou de acontecer'), novas.length ? el('ol', {}, doNovo(novas).map(linha)) : el('p', { class: 'peq' }, 'Nada ainda.')));
+  poe($('#quadro'), el('div', { class: 'caixa' + (P.vez === 'ia' ? ' ia' : '') }, el('div', { class: 'cab' }, el('p', { class: 'olho' }, vezDe), !pendente && !revendo && P.respostas.length > 0 && botaoVolta()), pergunta, extra, ops, pe), el('details', { id: 'novas', open: abertas.has('novas'), ontoggle: lembra('novas') }, el('summary', {}, 'O que acabou de acontecer'), novas.length ? el('ol', {}, doNovo(novas).map(linha)) : el('p', { class: 'peq' }, 'Nada ainda.')));
 }
 const lembra = k => function () { if (this.open) abertas.add(k); else abertas.delete(k); };
 /** Quem está em jogo e quem ainda vem, dos dois lados. */
@@ -155,24 +161,30 @@ function mesa() {
     dobra('jogo', 'Torres e landmarks', el('div', { class: 'fichas' }, [...P.spires, ...P.marcos.filter(m => m.aberto)].map(f))),
     dobra('meu', 'O que é seu', el('div', { class: 'fichas' }, P.casa && f(P.casa), P.meus.map(p)), P.terras.map(t => el('p', {}, `Earthscape ${P.terra(t).numero} por colocar.`)), [...P.minhasReliquias, ...P.ativasReliquias].map(id => el('div', { class: 'tal' }, el('b', {}, P.carta(id).nome), el('p', {}, cartaPt(id)))), av.map(([e, a]) => el('div', { class: 'tal' }, el('b', {}, `${e.nome}: ${a.nome}`), el('p', {}, rico(a.pt || a.texto)))), !P.casa && !P.meus.length && !P.terras.length && !P.minhasReliquias.length && !av.length && el('p', { class: 'peq' }, 'Nada guardado ainda.')),
     dobra('loja', 'Market', el('div', { class: 'fichas' }, P.oferta.map(p)), P.baralhoTerras.length ? el('p', { class: 'peq' }, `Earthscape à venda: ${P.terra(P.baralhoTerras.at(-1)).numero}, por 2 Source.`) : null),
-    Object.assign(sobre(), { open: abertas.has('cen'), ontoggle: lembra('cen') }), dobra('log', 'Diário completo', el('ol', { class: 'diario' }, doNovo(P.log).map(linha))), dobra('ritmo', 'Ritmo do jogo', seletor(), caixaAviso()));
+    Object.assign(I.sobre(P.cen), { open: abertas.has('cen'), ontoggle: lembra('cen') }), dobra('log', 'Diário completo', el('ol', { class: 'diario' }, doNovo(P.log).map(linha))), dobra('ritmo', 'Ritmo do jogo', seletor(), caixaAviso()), O.naConta() && el('button', { class: 'op', id: 'bRelataJ', onclick: relata }, 'Relatar, sugerir ou elogiar'));
 }
 function topo() {
   const w = Math.max(1, E.wave), i = FASES.findIndex(f => f[0] === E.fase), m = (c, t, v) => el('span', { class: 'medida ' + c, title: t }, icone(c), el('b', {}, String(v)), el('small', {}, t));
   poe($('#topo'), el('a', { href: '#', onclick(e) { e.preventDefault(); inicio(); }, 'aria-label': 'Sair da partida' }, '←'), el('span', { class: 'wave' }, `Wave ${w}`, el('span', { class: 'pontos', 'aria-hidden': 'true' }, P.cen.waves.map((_, k) => el('i', { class: k < w ? 'cheio' : null })))),
-    el('ol', { class: 'fases' }, FASES.map(([n, t, d], k) => el('li', { class: k === i ? 'agora' : k < i ? 'foi' : null, title: `${n}: ${d}`, 'aria-current': k === i ? 'step' : null }, t))), el('span', { class: 'medidas' }, E.cp != null && m('cp', 'CP', E.cp), m('source', 'Source', `${E.source}/${P.teto}`)));
+    el('ol', { class: 'fases' }, FASES.map(([n, t, d], k) => el('li', { class: k === i ? 'agora' : k < i ? 'foi' : null, title: `${n}: ${d}`, 'aria-current': k === i ? 'step' : null }, t))), el('span', { class: 'medidas' }, O.naConta() && el('i', { id: 'nuvem', class: O.agora(), title: I.situacao(O.agora()) }), E.cp != null && m('cp', 'CP', E.cp), m('source', 'Source', `${E.source}/${P.teto}`)));
 }
 function desenha() { K.some(); fechaFolha(); topo(); forcas(); painel(); mesa(); }
 /** Desfaz a última escolha. O motor só deixa enquanto nada novo tiver aparecido. */
-function volta() { if (pendente) return cancela(); if (!P.podeDesfazer) return; P.desfazer(); P.marcaLog = P.log.length; foco = null; ultimo = null; guarda(); acabou(); $('#painel').scrollTop = 0; }
+function volta() { if (pendente) return cancela(); if (revendo || !P.podeDesfazer) return; P.desfazer(); P.marcaLog = P.log.length; foco = null; ultimo = null; guarda(); acabou(); $('#painel').scrollTop = 0; }
 function cancela() { pendente = null; desenha(); }
 const botaoVolta = () => el('button', { class: 'desfaz', disabled: !P.podeDesfazer, title: P.podeDesfazer ? `Desfaz: ${P.ultima} (Ctrl+Z)` : `Já apareceu: ${P.novidade}`, onclick: volta }, '↶ Voltar', P.podeDesfazer && el('small', {}, P.ultima));
 const avisa = () => localStorage.getItem(AVISO) !== 'nao', caixaAviso = () => el('label', { class: 'avisar' }, Object.assign(el('input', { type: 'checkbox' }), { checked: avisa(), onchange() { localStorage.setItem(AVISO, this.checked ? 'sim' : 'nao'); } }), 'Avisar antes de aparecer algo novo');
 function responde(i, certo) {
-  const oque = !certo && avisa() && P.espia(i); if (oque) { pendente = { i, oque }; desenha(); $('#quadro .caixa').scrollIntoView({ block: 'nearest' }); return; }
-  pendente = null; foco = null; const antes = retrato(P), [, linhas] = filma(() => P.responder(i)); ultimo = cenas(linhas, antes);
-  if (P.fim?.venceu) { const m = le(chave(MELHOR)); if (!m || P.fim.renown > m.renown) localStorage.setItem(chave(MELHOR), JSON.stringify({ renown: P.fim.renown })); }
+  let oque; try { oque = !certo && avisa() && P.espia(i); } catch { oque = null; } if (oque) { pendente = { i, oque }; desenha(); $('#quadro .caixa').scrollIntoView({ block: 'nearest' }); return; }
+  pendente = null; foco = null; const antes = retrato(P); let linhas; try { [, linhas] = filma(() => P.responder(i)); } catch (e) { return travou(e); } ultimo = cenas(linhas, antes);
   guarda(); toca(ultimo); $('#painel').scrollTop = 0;
 }
 
-Conta.abre(async () => { $('#carga').hidden = false; try { C = await lerCatalogo(); if (!C.jogo) throw new Error('Os dados do jogo ainda não chegaram. Tente de novo daqui a pouco.'); inicio(); } catch (e) { $('#carga').textContent = e.message; } });
+const relata = () => Relato.janela(Relato.retrato(D, P, Relato.aparelho()), VERSAO);
+/** O motor falhou numa escolha: conta o que houve e volta para antes dela. */
+function travou(e) {
+  console.error(e); Relato.anotaErro(e); const boas = P.respostas.slice(0, D.respostas.length), r = Relato.retrato(D, P, Relato.aparelho()); P = new PartidaFilmada(C, D.config, boas); ultimo = null; acabou();
+  dialogo(el('h2', {}, 'O jogo travou nesta escolha'), el('p', {}, 'A partida voltou para antes dela. Se puder, relate: a jogada vai junto.'), O.naConta() && el('button', { class: 'op', onclick: () => Relato.janela(r, VERSAO) }, 'Relatar este problema'));
+}
+
+Conta.abre(async () => { $('#carga').hidden = false; try { C = await lerCatalogo(); if (!C.jogo) throw new Error('Os dados do jogo ainda não chegaram. Tente de novo daqui a pouco.'); I.usa(C, { abre: continua, nova, motor: REVISAO }, VERSAO); O.migra(daAntiga); inicio(); } catch (e) { console.error(e); $('#carga').textContent = e.message; } });

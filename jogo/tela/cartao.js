@@ -20,13 +20,23 @@ export function daPeca(id, l = 0, grande) {
   return el('div', { class: 'cf' }, grande && imagem(f.img, 'm', { alt: f.nome, class: 'grande' }), el('header', {}, !grande && rosto(f.img), el('div', {}, el('h3', {}, f.nome, f.promovido ? ' ★' : ''), el('small', {}, TIPO[p.tipo] || p.tipo, f.custo?.source != null ? ` · custa ${f.custo.source} Source` : f.custo?.cp ? ` · custa ${f.custo.cp} CP` : ''))),
     el('div', { class: 'nums' }, f.vida != null && num('vida', f.vida, 'vida'), f.ataque != null && num('ataque', f.ataque, 'ataque'), f.movimento != null && num('movimento', f.movimento, 'passos'), m && Object.entries(m).filter(x => x[1]).map(([k, n]) => num(k, n, k)), f.capacidade > 0 && num('estrela', f.capacidade, 'cabem')), regras(p, P.meus.includes(id) ? 'eu' : p.conjunto === P.cen.ia ? 'ia' : /^Landmarks/.test(p.conjunto) ? 'neutro' : 'eu', l), talentos(f.talentos || []));
 }
+/** Quantas peças ainda entram numa torre sua, e quanto custa a próxima. */
+function cabeMais(x) {
+  const n = x.melhorias.length, c = P.capacidade(x); if (n >= c) return `Peças: ${n}, e não cabe mais nenhuma${c ? ` (o limite é ${c})` : ' por compra'}.`;
+  return `Peças: ${n} de ${c}. ${c - n === 1 ? 'Cabe mais 1' : `Cabem mais ${c - n}`}. A próxima custa ${n + 1} Source (ataque ou alcance) ou 2 (fortificação).`;
+}
+/** O que um golpe de um faria no outro agora: um inimigo e o herói de quem joga. */
+function contraHeroi(x) {
+  const h = [...P.unidades, ...P.fila.eu].find(u => u.dono === 'eu' && P.heroi(u)); if (!h || P.ataque(x) == null) return null; const d = P.reduz(h, P.ataque(x, h), x), n = P.nome(h);
+  return el('p', { class: 'peq duelo-f' }, `Um golpe dele em ${n} tira ${d}${d <= 0 && P.heroi(x) ? ', então ele não ataca' : ''}. `, P.podeMirar(h, x) ? `Um golpe de ${n} nele tira ${P.reduz(x, P.ataque(h, x), h)}.` : `${n} não pode atacá-lo, porque ele voa; só quem tem Air Defense ou Flying pode.`);
+}
 /** Uma ficha em jogo, com o estado de agora. */
 export function daFicha(x, grande) {
   const f = P.face(x), p = P.peca(x.peca), forte = P.conta(x, 'fortificação'), alc = P.alcanceDe(x), ult = x.melhorias?.at(-1), extra = x.equip ? P.peca(x.equip).lados[0] : null, soma = P.conta(x, 'ataque'), ev = evolui(p, x.dono, x);
   const n = []; if (x.spire) n.push(...(P.conta(x, 'ataque') ? [num('ataque', P.conta(x, 'ataque'), P.conta(x, 'ataque') === 1 ? 'dado' : 'dados'), num('alcance', alc, alc === 1 ? 'hex' : 'hexes')] : []), num('fortificação', x.melhorias.length, x.melhorias.length === 1 ? 'golpe para cair' : 'golpes para cair', 'gate'));
   else if (x.vida != null) { n.push(num('vida', `${x.vida}/${Math.max(x.vida, f.vida)}`, 'vida')); if (forte) n.push(num('fortificação', '+' + forte, 'escudo')); if (f.ataque != null) n.push(num('ataque', P.ataque(x), 'ataque')); if (P.movimento(x)) n.push(num('movimento', P.movimento(x), 'passos')); if (alc > 1) n.push(num('alcance', alc, 'hexes')); }
   return el('div', { class: 'cf ' + x.dono }, grande && imagem(f.img, 'm', { alt: f.nome, class: 'grande' }), el('header', {}, !grande && rosto(f.img, { classe: x.dono }), el('div', {}, el('h3', {}, P.nome(x).replace('★', ' ★')), el('small', {}, `${lado(x.dono)} · ${TIPO[p.tipo] || p.tipo}`))),
-    el('div', { class: 'nums' }, n), x.spire && el('div', { class: 'pilha-mel' }, x.melhorias.map((m, i) => el('span', { class: 'mel-h ' + m + (i === x.melhorias.length - 1 ? ' cai' : ''), title: m }, icone(m)))), x.spire && ult && el('p', { class: 'peq' }, `O próximo golpe tira ${ult}${ult === 'fortificação' ? ', e precisa causar 2 ou mais' : ''}.`),
+    el('div', { class: 'nums' }, n), x.spire && el('div', { class: 'pilha-mel' }, x.melhorias.map((m, i) => el('span', { class: 'mel-h ' + m + (i === x.melhorias.length - 1 ? ' cai' : ''), title: m }, icone(m)))), x.spire && ult && el('p', { class: 'peq' }, `O próximo golpe tira ${ult}${ult === 'fortificação' ? ', e precisa causar 2 ou mais' : ''}.`), x.spire && x.dono === 'eu' && el('p', { class: 'peq cabe' }, cabeMais(x)), x.vida != null && x.h && x.dono === 'ia' && contraHeroi(x),
     soma > 0 && f.ataque != null && !x.spire && el('p', { class: 'peq' }, `Ataque ${P.ataque(x)}: ${f.ataque} da ficha + ${soma} de peças.`), ev && el('p', { class: 'evolui' }, icone('estrela'), el('span', {}, ev, x.dono === 'eu' && !x.lado && p.lados[1] && ` No lado ★: ${muda(p)}.`)),
     regras(p, x.dono, x.lado), x.grupo?.length ? el('p', { class: 'peq' }, `Embaixo, prontos para assumir: ${conta(x.grupo.map(g => P.nome(g)))}.`) : null, talentos([...f.talentos || [], ...extra?.talentos || []], x.dono === 'ia'), grande && !x.spire && p.lados[1] && el('details', {}, el('summary', {}, 'Ver os dois lados da ficha'), lados(p, x.dono)));
 }

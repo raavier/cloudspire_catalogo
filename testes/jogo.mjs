@@ -4,6 +4,7 @@ import {createServer} from 'node:http';
 import {readFile} from 'node:fs/promises';
 import {createRequire} from 'node:module';
 import assert from 'node:assert/strict';
+import {nuvem} from './nuvem.mjs';
 const {chromium}=createRequire(import.meta.url)(process.env.PLAYWRIGHT||'playwright');
 const AQUI=new URL('..',import.meta.url),DADOS=new URL('../cloudspire_catalogo_dados/',AQUI),FOTOS=process.argv[2];
 const TIPO={html:'text/html',js:'text/javascript',css:'text/css',svg:'image/svg+xml',woff2:'font/woff2',png:'image/png',webmanifest:'application/manifest+json'};
@@ -11,14 +12,15 @@ const servidor=createServer(async(q,r)=>{let n=new URL(q.url,'http://x').pathnam
 await new Promise(r=>servidor.listen(0,r));const BASE=`http://localhost:${servidor.address().port}/jogo/`;
 const C=JSON.parse(await readFile(new URL('catalogo.json',DADOS))),nav=await chromium.launch(),erros=[];
 const json=(r,o,status=200)=>r.fulfill({status,json:o,headers:{'access-control-allow-origin':'*'}}),texto=o=>({fields:Object.fromEntries(Object.entries(o).map(([k,v])=>[k,{stringValue:v}]))});
-async function abre(width,height,ritmo='direto',toque=false){
+async function abre(width,height,ritmo='direto',toque=false,N=nuvem()){
  const cx=await nav.newContext({viewport:{width,height},hasTouch:toque,isMobile:toque}),p=await cx.newPage();p.setDefaultTimeout(8000);
- p.on('pageerror',e=>erros.push(String(e.stack)));p.on('console',m=>{if(m.type()==='error')erros.push(m.text())});
+ p.on('pageerror',e=>erros.push(String(e.stack)));p.on('console',m=>{if(m.type()==='error'&&!/40[349]/.test(m.text()))erros.push(m.text())});
  await cx.route(u=>u.protocol==='https:',async r=>{const u=r.request().url();if(r.request().method()==='OPTIONS')return r.fulfill({status:204,headers:{'access-control-allow-origin':'*','access-control-allow-headers':'*'}});
   if(u.includes(':signInWithPassword'))return json(r,{localId:'u1',refreshToken:'r',idToken:'i',expiresIn:'3600'});
   if(u.includes('securetoken'))return json(r,{id_token:'i',refresh_token:'r',expires_in:'3600'});
   if(u.endsWith('/pessoas/u1'))return json(r,texto({apelido:'teste',estado:'aprovado'}));
   if(u.endsWith('/segredos/github'))return json(r,texto({repo:'outro/repo',token:'t'}));
+  const n=N.atende(u,r.request().method(),r.request().postData());if(n)return json(r,n.o,n.status);
   assert(u.startsWith('https://api.github.com/repos/raavier/cloudspire_catalogo_dados/'),'pedido inesperado: '+u);
   if(u.endsWith('/contents/'))return json(r,[{name:'catalogo.json',sha:'abc'}]);
   if(u.endsWith('/git/blobs/abc'))return json(r,C);
@@ -47,7 +49,7 @@ await joga(g,14);await foto(g,'j_meio');
 assert.equal(await g.evaluate(()=>[...document.querySelectorAll('.diario .titulo')].map(e=>e.textContent).join()===[...document.querySelectorAll('.diario .titulo')].map(e=>e.textContent).sort().reverse().join()),true,'wave mais recente em cima');assert(await g.$('.diario li:first-child.titulo'),'o diário abre pelo título da wave atual');
 const antes=await g.textContent('#pergunta')+await g.textContent('#topo');await g.reload();await g.waitForSelector('#vInicio:not([hidden])');await g.click('button.pri');assert.equal(await g.textContent('#pergunta')+await g.textContent('#topo'),antes,'continuar volta ao mesmo ponto');
 await g.click('#mapa',{button:'right',position:{x:300,y:300}});if(await g.isVisible('#dlg')){await limpo(g,'#dlg');await g.click('#dlg button.pri')}
-n=await joga(g,900);assert(n<900,'não acabou');assert.match(await g.textContent('#pergunta'),/cenário|Vitória|vitória|objetivo/);await foto(g,'j_fim');await g.click('#extra button');await g.waitForSelector('#vInicio:not([hidden])');assert.equal(await g.$$eval('#vInicio button',l=>l.length),1);
+n=await joga(g,900);assert(n<900,'não acabou');assert.match(await g.textContent('#pergunta'),/cenário|Vitória|vitória|objetivo/);await foto(g,'j_fim');await g.click('#extra button');await g.waitForSelector('#vInicio:not([hidden])');assert.equal(await g.$$eval('#vInicio section .partida',l=>l.length),0);assert.equal(await g.$$eval('.terminadas .partida',l=>l.length),1);
  // ao acaso se perde cedo: o motor procura uma partida que chegue à última wave, e a tela a refaz clique a clique
  const {Partida}=await import('../jogo/motor/partida.js');let boa=null;
  for(let k=1;k<4000&&!boa;k++){let x=k*7919;const r=m=>(x=(x*48271)%2147483647)%m,P=new Partida(C,{cenario:'ignition',semente:7}),l=[];while(!P.fim&&l.length<900){const o=P.pedido.opcoes,a=o.map((_,i)=>i).filter(i=>!o[i].passa),c=a.length&&r(9)?a:o.map((_,i)=>i),e=c[r(c.length)];l.push([P.pedido.texto,e]);P.responder(e)}if(P.wave>=4)boa=l}
@@ -77,7 +79,7 @@ assert.match(await txt(279),/Se você derrotar: ganha 1 torre de graça.*Não an
 await s.evaluate(()=>[...document.querySelectorAll('#mesa details')].find(d=>/Waves/.test(d.textContent)).open=true);assert.equal(await s.$$eval('.cara',l=>l.length),C.jogo.ignition.waves.flatMap(w=>w.ia.flat()).length);await s.hover('.cara');await s.waitForSelector('#flutua:not([hidden]) h3');await s.mouse.move(5,300);
 await s.click('[data-c=perigo]');assert(await s.$$eval('#c_perigo polygon',l=>l.length)>0)};
 // voltar: avisa antes do que é novo, cancela sem gastar a escolha, e desfaz o que não revelou nada
-const volta=async(w=1280,h=860)=>{const v=await abre(w,h,'direto',w<860);await v.click('#vInicio button.pri');const st=()=>v.evaluate(()=>JSON.parse(localStorage[Object.keys(localStorage).find(k=>k.startsWith('cs_partida'))]||'{"respostas":[]}').respostas.length),tela=async()=>await v.textContent('#pergunta')+await v.textContent('#topo')+await v.textContent('#ops');let avisos=0,voltas=0;
+const volta=async(w=1280,h=860)=>{const v=await abre(w,h,'direto',w<860);await v.click('#vInicio button.pri');const st=()=>v.evaluate(()=>JSON.parse(localStorage['cs_partida:teste']||'{"respostas":[]}').respostas.length),tela=async()=>await v.textContent('#pergunta')+await v.textContent('#topo')+await v.textContent('#ops');let avisos=0,voltas=0;
 for(let i=0;i<60&&await v.$('#ops button');i++){const k=await st(),q=await tela(),b=await v.$$('#ops button:not(.passa)'),l=b.length?b:await v.$$('#ops button');await l[i%l.length].click();
  if(await v.$('.confirma')){assert.equal(await st(),k);if(!avisos++)await foto(v,'j_confirma'+w);assert(await v.$eval('.confirma',e=>e.getBoundingClientRect().bottom<=innerHeight),'o Confirmar aparece sem rolar');await limpo(v,'#painel');if(avisos%2)await v.keyboard.press('Escape');else await v.click('#ops .passa');assert.equal(await tela(),q,'cancelar não muda nada');await (await v.$$('#ops button:not(.passa)').then(x=>x.length?x:v.$$('#ops button')))[i%l.length].click();await v.click('.confirma');if(await v.$('.desfaz')){assert(await v.isDisabled('.desfaz'));assert.match(await v.textContent('#pe'),/já apareceu: /)}}
  else{const fim=await v.$('#extra button.pri');assert.equal(await st(),fim?0:k+1);if(voltas++%2)await v.keyboard.press('Control+z');else await v.click('.desfaz');assert.equal(await st(),k);assert.equal(await tela(),q,'voltar traz a pergunta de antes');await (await v.$$('#ops button:not(.passa)').then(x=>x.length?x:v.$$('#ops button')))[i%l.length].click();if(voltas===2)await foto(v,'j_volta'+w)}}
@@ -85,6 +87,26 @@ assert(avisos>4&&voltas>4,avisos+' '+voltas);console.log(avisos,'avisos,',voltas
 // celular: tocar mostra a ficha e só o botão age
 const toque=async()=>{const d=await abre(390,844,'direto',true);await d.click('button.pri');for(let i=0;i<60&&!await d.$('.curtas .chip');i++)await (await d.$('#ops button')).click();
 const q=await d.textContent('#pergunta'),h=(await d.textContent('.curtas .chip')).slice(0,3);await d.waitForTimeout(500);const cx=await d.$$eval('#c_alvos .op',l=>l.map(e=>{const r=e.getBoundingClientRect();return[r.x+r.width/2,r.y+r.height/2]})),m=await d.$eval('#mapa',e=>{const r=e.getBoundingClientRect();return[r.x+r.width-60,r.y+r.height]}),[x,y]=cx.find(([x,y])=>x>0&&x<m[0]&&y>50&&y<m[1]);
-await d.touchscreen.tap(x,y);await d.waitForSelector('#folha:not([hidden]) .cont button');assert.equal(await d.textContent('#pergunta'),q,'o toque não escolhe sozinho');await foto(d,'c_folha');await cabe(d,'folha');const salvas=()=>d.evaluate(()=>JSON.parse(localStorage[Object.keys(localStorage).find(k=>k.startsWith('cs_partida'))]).respostas.length),k0=await salvas();await d.tap('#folha .cont button');if(await d.$('.confirma')){assert.equal(await salvas(),k0,'só vale depois de confirmar');await foto(d,'c_confirma');await cabe(d,'confirmação');await d.tap('.confirma')}assert.equal(await salvas(),k0+1,'o botão escolhe')};
-await Promise.all([inteira(),celular(),passos(),toque(),volta(),volta(390,844)]);
-assert.deepEqual(erros,[]);console.log(cenas,'cenas:',[...tipos].join(', '));console.log('jogo na tela: tudo certo,',n+14,'escolhas');await nav.close();servidor.close();
+await d.touchscreen.tap(x,y);await d.waitForSelector('#folha:not([hidden]) .cont button');assert.equal(await d.textContent('#pergunta'),q,'o toque não escolhe sozinho');await foto(d,'c_folha');await cabe(d,'folha');const salvas=()=>d.evaluate(()=>JSON.parse(localStorage['cs_partida:teste']).respostas.length),k0=await salvas();await d.tap('#folha .cont button');if(await d.$('.confirma')){assert.equal(await salvas(),k0,'só vale depois de confirmar');await foto(d,'c_confirma');await cabe(d,'confirmação');await d.tap('.confirma')}assert.equal(await salvas(),k0+1,'o botão escolhe')};
+// conta: a partida aparece em outro aparelho, a terminada se revê, a abandonada sai; relatos, estatísticas e novidades
+const conta=async()=>{const N=nuvem(),a=await abre(1280,860,'direto',false,N);await a.click('#bNovas');assert.match(await a.textContent('#dlg'),/Versão 11/);await limpo(a,'#dlg');await a.click('#dlg button.pri');assert(!await a.$('#bNovas .bolha'));
+await a.click('#vInicio button.pri');await joga(a,8);await a.waitForSelector('#nuvem.conta');const k=[...N.docs.keys()];assert.equal(k.length,1);assert.equal(N.valor(k[0],'login'),'teste');const q=await a.textContent('#pergunta');
+const b=await abre(390,844,'direto',true,N);await b.waitForSelector('.partida');await foto(b,'c_conta');await cabe(b,'tela inicial');await b.click('.partida .pri');assert.equal(await b.textContent('#pergunta'),q,'continua no outro aparelho');await joga(b,2);await b.waitForSelector('#nuvem.conta');
+// a jogada do aparelho atrasado não apaga a do outro
+await joga(a,1);await a.waitForSelector('#dlg[open]');assert.match(await a.textContent('#dlg'),/outro aparelho/);await a.click('#dlg button.pri');assert.equal(await a.textContent('#pergunta'),await b.textContent('#pergunta'));
+// relato com a partida, de dentro dela
+await a.click('#bRelataJ');await a.click('#rEnvia');assert.match(await a.textContent('#dlg'),/Escreva a mensagem/);await a.fill('#rTexto','A torre não atirou');await foto(a,'j_relato');await a.click('#rEnvia');await a.waitForSelector('#dlg .certa');const r=[...N.docs.keys()].find(k=>k.startsWith('cs_relatos/')),x=JSON.parse(N.valor(r,'json'));assert.equal(N.valor(r,'tipo'),'bug');assert.equal(x.respostas.length,JSON.parse(N.valor(k[0],'json')).respostas.length);assert(x.marca.gates&&x.log.length&&x.config.cenario);await a.waitForSelector('#dlg .relato');await a.click('#dlg button:has-text("Fechar")');
+// a resposta aparece na tela inicial
+N.docs.get(r).f.resposta={stringValue:'Corrigido na próxima versão'};await a.click('#topo a');await a.waitForSelector('#bRelata .bolha');await a.click('#bRelata');await a.waitForSelector('.resposta');assert.match(await a.textContent('#dlg'),/vai junto|de dentro dela/);await a.click('#dlg button:has-text("Fechar")');assert(!await a.$('#bRelata .bolha'));
+await a.click('.partida .pri');await joga(a,900);await a.click('#extra button');await a.waitForSelector('#vInicio:not([hidden]) .terminadas');await a.click('.terminadas summary');await foto(a,'j_terminadas');await a.click('.terminadas .partida button');assert.match(await a.textContent('#pergunta'),/cenário|objetivo|vitória/i);assert(!await a.$('.desfaz'),'terminada não volta');await a.click('#topo a');
+await a.click('#bEstat');await a.waitForSelector('#dlg table');assert.match(await a.textContent('#dlg'),/teste/);await limpo(a,'#dlg');await foto(a,'j_estatisticas');await a.click('#dlg button.pri');
+a.on('dialog',d=>d.accept());await a.click('#vInicio button.pri');await joga(a,2);await a.click('#topo a');await a.click('.partida .leve');assert(!await a.$('#vInicio section .partida'));
+// conta fora do ar: o jogo segue no aparelho
+N.cai(true);await a.click('#vInicio button.pri');await joga(a,3);await a.waitForSelector('#nuvem.aparelho',{timeout:9000});await a.reload();await a.waitForSelector('#vInicio .partida');await a.waitForFunction(()=>/só neste aparelho/.test(document.querySelector('#situacao').textContent));N.cai(false);
+// a partida única que os apps até a versão 10 guardavam vira uma das outras, uma vez só
+const o=await abre(1280,860,'direto',false,nuvem());await o.evaluate(()=>{localStorage['cs_partida:teste']=JSON.stringify({v:1,config:{cenario:'ignition',semente:7,revisao:2},respostas:[],quando:Date.now()-9e6});localStorage['cs_melhor:teste']='{"renown":1}'});for(let i=0;i<2;i++){await o.reload();await o.waitForSelector('.partida')}assert.equal(await o.$$eval('.partida',l=>l.length),1);assert.match(await o.textContent('#vInicio'),/Seu melhor: 1 de/);await o.click('.partida .pri');await joga(o,2);
+// torres na lista, com custo e espaço
+await a.click('.partida .pri');await a.click('.forca.eu .atalhos .tabu-b:last-child');const t=await a.textContent('#dlg');assert.match(t,/Siege Tower|Dispatch Platform/);assert.match(t,/Custa 6 Source\. Cabe mais 1 peça\. Só depois do avanço/);assert.match(t,/Cabem mais 2 peças/);await limpo(a,'#dlg');await a.$eval('.sub-t',e=>e.scrollIntoView());await foto(a,'j_torres')};
+// SO=conta,toque roda só essas partes; sem SO, todas ao mesmo tempo.
+const PARTES={inteira,celular,passos,toque,volta,voltaCel:()=>volta(390,844),conta},SO=process.env.SO?.split(',')||Object.keys(PARTES);await Promise.all(SO.map(k=>PARTES[k]()));
+assert.deepEqual(erros,[]);console.log(cenas,'cenas:',[...tipos].join(', '));console.log('jogo na tela: tudo certo,',SO.join(' '),(n||0)+14,'escolhas');await nav.close();servidor.close();

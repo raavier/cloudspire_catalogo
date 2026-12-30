@@ -28,11 +28,19 @@ const Conta=(()=>{
    id=d.id_token;vence=Date.now()+(+d.expires_in-120)*1000;sess.renova=d.refresh_token;lembra();return id}
   catch(e){if(FIM.includes(e.motivo)){esquece();throw falha('Entre de novo com o seu e-mail e a sua senha.','fora')}throw e}}
 
- // Firestore: aqui só textos.
- const raiz=`projects/${CONTA.projeto}/databases/(default)/documents`;
- const campos=o=>Object.fromEntries(Object.entries(o).map(([k,v])=>[k,{stringValue:v}])),solta=d=>Object.fromEntries(Object.entries(d.fields||{}).map(([k,v])=>[k,v.stringValue]));
+ // Firestore: textos, números inteiros e listas deles.
+ const raiz=`projects/${CONTA.projeto}/databases/(default)/documents`,nomeDoc=c=>`${raiz}/${c}`;
+ const valor=v=>Array.isArray(v)?{arrayValue:{values:v.map(valor)}}:typeof v==='number'?{integerValue:String(Math.round(v))}:{stringValue:v},volta=v=>v.arrayValue?(v.arrayValue.values||[]).map(volta):'integerValue'in v?+v.integerValue:v.stringValue;
+ const campos=o=>Object.fromEntries(Object.entries(o).map(([k,v])=>[k,valor(v)])),solta=d=>Object.fromEntries(Object.entries(d.fields||{}).map(([k,v])=>[k,volta(v)]));
  const fs=async(rota,corpo)=>pede('https://firestore.googleapis.com/v1/'+raiz+rota,{method:corpo?'POST':'GET',headers:{Authorization:'Bearer '+await token(),...(corpo?{'Content-Type':'application/json'}:{})},body:corpo&&JSON.stringify(corpo)});
  const doc=c=>fs('/'+c).then(solta,e=>{if(e.cod===404)return null;throw e});
+ const lido=x=>({id:x.name.split('/').pop(),versao:x.updateTime,...solta(x)}),leDoc=c=>fs('/'+c).then(lido,e=>{if(e.cod===404)return null;throw e});
+ /** Todos os documentos de uma coleção. */
+ async function colecao(c){const l=[];let p='';do{const d=await fs(`/${c}?pageSize=300`+(p&&'&pageToken='+encodeURIComponent(p)));for(const x of d.documents||[])l.push(lido(x));p=d.nextPageToken||''}while(p);return l}
+ /** Documentos em que `campo` é igual a `v`. */
+ const consulta=async(c,campo,v)=>(await fs(':runQuery',{structuredQuery:{from:[{collectionId:c}],where:{fieldFilter:{field:{fieldPath:campo},op:'EQUAL',value:valor(v)}}}})).filter(x=>x.document).map(x=>lido(x.document));
+ /** Grava e devolve a versão nova. `versao` = a que foi lida (null = ainda não existe; undefined = tanto faz); se mudou no meio, dá erro 409. */
+ const gravaDoc=async(c,o,versao)=>(await fs(':commit',{writes:[{update:{name:nomeDoc(c),fields:campos(o)},...(versao===undefined?{}:{currentDocument:versao?{updateTime:versao}:{exists:false}})}]})).writeResults[0].updateTime;
  const admin=()=>!!sess&&sess.uid===CONTA.admin;
 
  /** Lê o cadastro e, se a pessoa pode entrar, a chave dos dados. Devolve a tela que cabe a ela, ou 'dentro'. */
@@ -52,7 +60,7 @@ const Conta=(()=>{
  const APELIDO=/^[a-z0-9_-]{2,20}$/,apelidoDe=s=>{const ap=s.trim().toLowerCase();if(!APELIDO.test(ap))throw falha('Apelido: de 2 a 20 letras sem acento, números, - ou _.');return ap};
  async function pedeAcesso(ap){
   const usado=()=>falha('Este apelido já está em uso. Escolha outro.');if(await doc('apelidos/'+ap))throw usado();
-  const email=(await auth('lookup',{idToken:await token()})).users[0].email,novo=(c,o)=>({update:{name:`${raiz}/${c}`,fields:campos(o)},currentDocument:{exists:false}});
+  const email=(await auth('lookup',{idToken:await token()})).users[0].email,novo=(c,o)=>({update:{name:nomeDoc(c),fields:campos(o)},currentDocument:{exists:false}});
   try{await fs(':commit',{writes:[novo('pessoas/'+sess.uid,{apelido:ap,email,estado:'aprovado'}),novo('apelidos/'+ap,{uid:sess.uid})]})}catch(e){if([403,409].includes(e.cod))throw usado();throw e}}
 
  // ---------- telas ----------
@@ -79,4 +87,4 @@ const Conta=(()=>{
 
  // Bloqueado com o app aberto: descobre ao voltar para ele.
  document.addEventListener('visibilitychange',()=>{if(document.hidden||!S||Date.now()-visto<6e5)return;confere().then(r=>{if(r!=='dentro')location.reload()}).catch(e=>{if(e.cod==='fora')location.reload()})});
- return{abre(f){depois=f;return segue()},esquece,renovaChave,admin}})();
+ return{abre(f){depois=f;return segue()},esquece,renovaChave,admin,leDoc,colecao,consulta,gravaDoc}})();

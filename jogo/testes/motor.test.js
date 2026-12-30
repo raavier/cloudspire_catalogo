@@ -71,6 +71,11 @@ test('Armored reduz ataque, não revide; quem morre não revida', () => {
   roda(p.ataca(h, p.alvosIA(h)[0]), () => 'Nenhuma'); assert.equal(k.vida, 4, '2 menos 1 do Armored'); assert(h.fora, 'Kram revida com 2');
   const j = poe(p, 'Joust', 'ia', '3,14', { lado: 1, vida: 4 }); k.atacou = false; roda(p.ataca(k, p.alvos(k)[0])); assert.equal(j.vida, 2); assert.equal(k.vida, 2, 'o revide de 2 não é reduzido');
 });
+test('herói da IA que não causaria dano não ataca, e o diário diz por quê uma vez', () => {
+  const p = mesa(), k = poe(p, 'Kram the Mighty', 'eu', '3,12'), d = poe(p, 'Darb', 'ia', '3,10'), ditas = () => p.log.filter(n => /não ataca/.test(n.t)).map(n => n.t); assert.equal(p.ataque(d), 1);
+  roda(p.ataquesIA(() => true)); p.explicaParados(); p.explicaParados(); assert.equal(k.vida, 5); assert.equal(ditas().length, 1); assert.match(ditas()[0], /Darb.* não ataca Kram.*0 de dano, por causa do Armored/);
+  d.melhorias.push('ataque'); assert.equal(p.alvosIA(d).length, 1, 'com 2 de ataque, ataca'); p.explicaParados(); assert.equal(ditas().length, 1);
+});
 test('derrotar dá Source e nível; na capacidade, promove', () => {
   const p = mesa(), k = poe(p, 'Kram the Mighty', 'eu', '3,12'); poe(p, 'Harrier', 'ia', '6,-3');
   const mata = r => { const h = poe(p, 'Harrier', 'ia', '3,14'); k.atacou = false; roda(p.ataca(k, p.alvos(k).find(t => t.x === h)), () => r); };
