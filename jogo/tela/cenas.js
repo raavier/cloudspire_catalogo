@@ -1,9 +1,10 @@
 // O motor resolve tudo de uma vez. Aqui se guarda como estava a mesa a cada linha do diário e se juntam as linhas em cenas, para mostrar uma de cada vez.
 import { Partida } from '../motor/partida.js';
+import { ativos } from './efeitos.js';
 
 const copia = x => ({ ...x, melhorias: [...x.melhorias || []], grupo: x.grupo?.map(g => ({ ...g })) });
 /** Cópia da mesa. As fichas copiadas servem nas consultas do motor (face, alcanceDe, resistencia…). */
-export const retrato = P => ({ wave: P.wave, fase: P.fase, vez: P.vez, source: P.source, cp: P.cp, gates: { eu: { ...P.gates.eu }, ia: { ...P.gates.ia } }, unidades: P.unidades.map(copia), spires: P.spires.map(copia), marcos: P.marcos.map(copia), fila: { eu: P.fila.eu.map(copia), ia: P.fila.ia.map(copia) }, casas: P.casas.map(copia), itens: P.itens.map(i => ({ ...i })), marca: { ...P.marca }, area: P.area.l.map(copia), builds: P.fase === 'Onslaught' || P.fase === 'Fim da wave' ? 2 - (P.limitadas || 0) : 2 });
+export const retrato = P => ({ wave: P.wave, fase: P.fase, vez: P.vez, source: P.source, cp: P.cp, gates: { eu: { ...P.gates.eu }, ia: { ...P.gates.ia } }, unidades: P.unidades.map(copia), spires: P.spires.map(copia), marcos: P.marcos.map(copia), fila: { eu: P.fila.eu.map(copia), ia: P.fila.ia.map(copia) }, casas: P.casas.map(copia), itens: P.itens.map(i => ({ ...i })), marca: { ...P.marca }, area: P.area.l.map(copia), efeitos: ativos(P), builds: P.fase === 'Onslaught' || P.fase === 'Fim da wave' ? 2 - (P.limitadas || 0) : 2 });
 
 let grava = null;
 /** A partida de sempre, mais o registro das cenas enquanto `filma` está valendo. */

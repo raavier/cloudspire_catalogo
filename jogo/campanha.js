@@ -39,6 +39,12 @@ export function carteira(jogo, k, docs, renownDe) {
   const itens = lista.map(v => ({ ...v, estado: usadas.has(v.id) ? 'usada' : compradas.has(v.id) ? 'guardada' : v.custo <= livre ? 'compra' : 'cara' }));
   return { ganho, gasto, livre, itens, tem: itens.some(v => v.estado === 'guardada' || v.estado === 'compra') };
 }
+/** Por que não há nada para escolher, ou null se há. */
+export function semEscolha(c) {
+  if (c.tem) return null; const custo = Math.min(...c.itens.filter(v => v.estado === 'cara').map(v => v.custo));
+  if (custo === Infinity) return 'Você já usou todas as vantagens desta campanha.';
+  return `${c.livre ? `Você tem ${c.livre} de renown livre` : 'Você não tem renown livre'}, e a vantagem mais barata que falta custa ${custo}.${c.livre ? ' Ele continua guardado.' : ''}`;
+}
 /** Confere a escolha feita na tela e a devolve pronta para a configuração da partida, ou null se não há nada nela. */
 export function escolha(c, { compra = null, usa = [] } = {}) {
   const e = id => c.itens.find(v => v.id === id)?.estado;

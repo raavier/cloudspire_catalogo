@@ -123,3 +123,7 @@ kbd{font:700 11px 'Alegreya Sans',sans-serif;margin-left:8px;padding:2px 6px;bor
 @media(min-width:600px) and (max-width:859px){#forcas{display:grid;grid-template-columns:1fr 1fr;gap:0 18px}.forca+.forca{border-top:0}#ops{grid-template-columns:1fr 1fr}#ops>:is(p,.curtas,.avisar,.passa){grid-column:1/-1}}
 /* na folha, a figura fica pequena, ao lado do texto */
 #folha .grande{float:left;width:118px;max-width:34%;margin:0 12px 6px 0}#folha .cf{display:flow-root}#folha .cf>:is(.tal,details,.evolui){clear:left}
+/* quanto dura, e o que está valendo agora */
+.dura-s{display:inline-block;padding:0 7px;border-radius:9px;font-size:12.5px;font-weight:700;line-height:18px;white-space:nowrap;background:#31344c;color:#fff}.dura-s.d-uma{background:#8f3f1c}.dura-s.d-wave{background:#2d5f8f}.dura-s.d-dura{background:#2a6a45}
+#efeitos{position:sticky;top:-8px;z-index:3;display:flex;flex-wrap:wrap;gap:5px 7px;align-items:center;margin:-8px -12px 4px;padding:6px 12px;background:#171927;border-bottom:1px solid var(--bronze);font-size:14px}#efeitos[hidden]{display:none}#efeitos>b{color:var(--s);font-size:13px}
+.efeito{display:inline-flex;gap:6px;align-items:center;min-height:32px;padding:2px 11px;border-radius:16px;font-size:14px;font-weight:700;border:1px solid #7df0a5;background:#1d3a2a;color:#d9ffe6}.efeito.ruim{border-color:#ff8d7e;background:#47201d;color:#ffe1dc}.efeito .ic{width:14px;height:14px;fill:currentColor}.dedo .efeito{min-height:44px}

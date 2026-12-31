@@ -4,6 +4,7 @@ import { nomeHex, TERRENO } from '../motor/mapa.js';
 import { $, el, icone, rosto, rico } from './util.js';
 import { torresEm } from './mapa.js';
 import { tudo, acha } from './cenas.js';
+import { doEquipamento, selo } from './efeitos.js';
 import { evolui, muda, lados, regras } from './unidades.js';
 
 let P, C; export const usa = (p, c) => { P = p; C = c; };
@@ -14,11 +15,12 @@ export const num = (n, v, t, c = n) => el('span', { class: 'num ' + c }, icone(n
 const talentos = (l, ia) => l.map(t => { const d = C.talentos[t.nome] || {}; return el('div', { class: 'tal' }, el('b', {}, nomeTal(t)), el('p', {}, rico((ia && d.pt_ia) || d.pt || d.texto || ''))); });
 const conta = l => [...l.reduce((m, n) => m.set(n, (m.get(n) || 0) + 1), new Map())].map(([n, k]) => k > 1 ? `${k} ${n}` : n).join(', ');
 
+const equipado = (f, nome) => { const d = doEquipamento(f, C.talentos); return el('p', { class: 'peq dura-p' }, nome && ['Leva ', el('b', {}, f.nome), '. '], selo(d), ' ', d.texto); };
 /** Uma peça do catálogo, sem estar em jogo. */
 export function daPeca(id, l = 0, grande) {
   const p = P.peca(id), f = p.lados[l], m = f.melhorias;
   return el('div', { class: 'cf' }, grande && imagem(f.img, 'm', { alt: f.nome, class: 'grande' }), el('header', {}, !grande && rosto(f.img), el('div', {}, el('h3', {}, f.nome, f.promovido ? ' ★' : ''), el('small', {}, TIPO[p.tipo] || p.tipo, f.custo?.source != null ? ` · custa ${f.custo.source} Source` : f.custo?.cp ? ` · custa ${f.custo.cp} CP` : ''))),
-    el('div', { class: 'nums' }, f.vida != null && num('vida', f.vida, 'vida'), f.ataque != null && num('ataque', f.ataque, 'ataque'), f.movimento != null && num('movimento', f.movimento, 'passos'), m && Object.entries(m).filter(x => x[1]).map(([k, n]) => num(k, n, k)), f.capacidade > 0 && num('estrela', f.capacidade, 'cabem')), regras(p, P.meus.includes(id) ? 'eu' : p.conjunto === P.cen.ia ? 'ia' : /^Landmarks/.test(p.conjunto) ? 'neutro' : 'eu', l), talentos(f.talentos || []), grande && p.tipo !== 'spire' && p.lados[1] && el('details', {}, el('summary', {}, 'Ver os dois lados da ficha'), lados(p, P.meus.includes(id) || p.conjunto !== P.cen.ia ? 'eu' : 'ia')));
+    el('div', { class: 'nums' }, f.vida != null && num('vida', f.vida, 'vida'), f.ataque != null && num('ataque', f.ataque, 'ataque'), f.movimento != null && num('movimento', f.movimento, 'passos'), m && Object.entries(m).filter(x => x[1]).map(([k, n]) => num(k, n, k)), f.capacidade > 0 && num('estrela', f.capacidade, 'cabem')), p.tipo === 'equipment' && equipado(f), regras(p, P.meus.includes(id) ? 'eu' : p.conjunto === P.cen.ia ? 'ia' : /^Landmarks/.test(p.conjunto) ? 'neutro' : 'eu', l), talentos(f.talentos || []), grande && p.tipo !== 'spire' && p.lados[1] && el('details', {}, el('summary', {}, 'Ver os dois lados da ficha'), lados(p, P.meus.includes(id) || p.conjunto !== P.cen.ia ? 'eu' : 'ia')));
 }
 /** Quantas peças ainda entram numa torre sua, e quanto custa a próxima. */
 function cabeMais(x) {
@@ -39,7 +41,7 @@ export function daFicha(x, grande) {
   return el('div', { class: 'cf ' + x.dono }, grande && imagem(f.img, 'm', { alt: f.nome, class: 'grande' }), el('header', {}, !grande && rosto(f.img, { classe: x.dono }), el('div', {}, el('h3', {}, P.nome(x).replace('★', ' ★')), el('small', {}, `${lado(x.dono)} · ${TIPO[p.tipo] || p.tipo}`))),
     el('div', { class: 'nums' }, n), x.spire && el('div', { class: 'pilha-mel' }, x.melhorias.map((m, i) => el('span', { class: 'mel-h ' + m + (i === x.melhorias.length - 1 ? ' cai' : ''), title: m }, icone(m)))), x.spire && ult && el('p', { class: 'peq' }, `O próximo golpe tira ${ult}${ult === 'fortificação' ? ', e precisa causar 2 ou mais' : ''}.`), x.spire && x.dono === 'eu' && el('p', { class: 'peq cabe' }, cabeMais(x)), x.spire && x.dono === 'eu' && P.posto.includes(x.h) && el('p', { class: 'peq errada' }, 'Torre do posto: se ela cair, você perde o cenário.'), x.vida != null && x.h && x.dono === 'ia' && contraHeroi(x),
     soma > 0 && f.ataque != null && !x.spire && el('p', { class: 'peq' }, `Ataque ${P.ataque(x)}: ${f.ataque} da ficha + ${soma} de peças.`), ev && el('p', { class: 'evolui' }, icone('estrela'), el('span', {}, ev, x.dono === 'eu' && !x.lado && p.lados[1] && ` No lado ★: ${muda(p)}.`)),
-    x.item && el('p', { class: 'peq certa' }, `Leva a Pesquisa ${x.item}. Ela conta quando voltar à fortaleza.`), x.spire && P.marca[x.dono === 'eu' ? 'ia' : 'eu'] === x.id && el('p', { class: 'peq' }, x.dono === 'eu' ? 'É para cá que os minions inimigos vão.' : 'É para cá que os seus minions vão.'),
+    extra && equipado(extra, true), x.item && el('p', { class: 'peq certa' }, `Leva a Pesquisa ${x.item}. Ela conta quando voltar à fortaleza.`), x.spire && P.marca[x.dono === 'eu' ? 'ia' : 'eu'] === x.id && el('p', { class: 'peq' }, x.dono === 'eu' ? 'É para cá que os minions inimigos vão.' : 'É para cá que os seus minions vão.'),
     regras(p, x.dono, x.lado), x.grupo?.length ? el('p', { class: 'peq' }, `Embaixo, prontos para assumir: ${conta(x.grupo.map(g => P.nome(g)))}.`) : null, talentos([...f.talentos || [], ...extra?.talentos || []], x.dono === 'ia'), grande && !x.spire && p.lados[1] && el('details', {}, el('summary', {}, 'Ver os dois lados da ficha'), lados(p, x.dono)));
 }
 function terreno(E, h) {

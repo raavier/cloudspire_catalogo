@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Partida, REVISAO, VANTAGENS } from '../motor/partida.js';
-import { carteira, escolha, campanhas, nova as vazia, PRIMEIRA } from '../campanha.js';
+import { carteira, semEscolha, escolha, campanhas, nova as vazia, PRIMEIRA } from '../campanha.js';
 import { DADOS, joga } from './base.js';
 
 const nova = (usa, semente = 1, r) => new Partida(DADOS, { cenario: 'expansion', semente, revisao: REVISAO, renown: 1, ...(usa ? { vantagens: { compra: usa[0] || null, usa } } : {}) }, r);
@@ -21,6 +21,11 @@ test('carteira: vale o renown dos capítulos anteriores, e o que se gastou sai d
   assert.equal(c([doc('v1', ['v1']), doc('v1', ['v1'])]).livre, 2, 'a mesma compra em dois aparelhos conta uma vez'); assert.equal(carteira(J, 'a', [], r).itens.length, 0);
   const perdeu = { fim: { venceu: false } }, saiu = { estado: 'encerrada', fim: null }, joga = { estado: 'jogando', fim: null }; for (const x of [perdeu, saiu]) { assert.equal(c([doc('v1', ['v1'], x)]).livre, 3, 'só a vitória gasta'); assert.equal(estados(c([doc('v1', []), doc(null, ['v1'], x)])), 'guardada,compra,cara', 'a guardada volta a ficar guardada'); }
   assert.equal(estados(c([doc('v1', ['v1'], joga)])), 'usada,compra,cara', 'presa na partida em andamento'); assert.equal(estados(c([doc('v1', [], perdeu)])), 'guardada,compra,cara', 'comprada e guardada: perder não muda'); assert.equal(c([doc('v1', [], saiu)]).livre, 3, 'abandonar desfaz a compra'); assert.equal(carteira(J, 'b', [], () => 0).tem, false);
+});
+test('sem nada para escolher, a carteira diz por quê', () => {
+  const r = n => () => n, c = (d, n) => carteira(J, 'b', d, r(n)); assert.equal(semEscolha(c([], 3)), null); assert.equal(semEscolha(c([doc('v1', [])], 1)), null, 'há uma guardada');
+  assert.match(semEscolha(c([doc('v1', ['v1'])], 2)), /tem 1 de renown livre, e a vantagem mais barata que falta custa 2.*continua guardado/); assert.match(semEscolha(c([doc('v1', ['v1'])], 1)), /não tem renown livre.*custa 2/);
+  assert.match(semEscolha(c([doc('v1', ['v1']), doc('v2', ['v2']), doc('v3', ['v3'])], 6)), /já usou todas/);
 });
 test('escolha: uma compra por partida, e só se usa o que se tem', () => {
   const c = carteira(J, 'b', [doc('v1', [])], () => 3); assert.equal(escolha(c), null); assert.deepEqual(escolha(c, { compra: 'v2', usa: ['v2', 'v1'] }), { compra: 'v2', usa: ['v2', 'v1'] }); assert.deepEqual(escolha(c, { compra: 'v2' }), { compra: 'v2', usa: [] });

@@ -27,9 +27,9 @@ const todas = () => G.campanhas(jogaveis(), O.noAparelho(), legado()), faccoes =
 export const escolhe = id => localStorage.setItem(ABERTA(), id);
 function aberta(l) { const id = localStorage.getItem(ABERTA()) || '', nova = faccoes().find(f => id === 'nova:' + f); return l.find(c => c.id === id) || !nova && [...l].sort((a, b) => b.ts - a.ts)[0] || G.nova(jogaveis(), nova || faccoes()[0]); }
 const abreCampanha = id => { escolhe(id); pinta(); scrollTo(0, 0); }, nomeDe = c => `Campanha ${c.n} · ${c.jogador}`;
-/** O que há para gastar antes do capítulo, ou null se não há nada. */
-const bolsa = (g, k) => { const c = G.carteira(C.jogo, k, g.docs, g.renown); return c.tem ? c : null; };
-const gastar = c => { const g = c.itens.filter(v => v.estado === 'guardada').map(v => v.nome); return [c.livre > 0 && `${c.livre} de renown para gastar em vantagens`, g.length > 0 && `${g.length > 1 ? 'vantagens guardadas' : 'vantagem guardada'}: ${g.join(', ')}`].filter(Boolean).join(' · ') + '.'; };
+/** A carteira antes do capítulo, ou null se ainda não há renown nenhum. Aparece mesmo sem nada para comprar, para dizer por quê. */
+const bolsa = (g, k) => { const c = G.carteira(C.jogo, k, g.docs, g.renown); return c.ganho > 0 ? c : null; };
+const gastar = c => { if (!c.tem) return G.semEscolha(c); const g = c.itens.filter(v => v.estado === 'guardada').map(v => v.nome); return [c.livre > 0 && `${c.livre} de renown para gastar em vantagens`, g.length > 0 && `${g.length > 1 ? 'vantagens guardadas' : 'vantagem guardada'}: ${g.join(', ')}`].filter(Boolean).join(' · ') + '.'; };
 const heranca = (g, J) => J.herda.texto.replace('#', g.renown(J.herda.cenario) || 1), estrelas = (n, de) => el('span', { class: 'estrelas', role: 'img', 'aria-label': `${n} de ${de} de renown` }, Array.from({ length: de }, (_, i) => el('i', { class: i < n ? 'cheia' : null }, '★')));
 /** As siege towers da última vitória no fim da campanha da Brawnen, se o cerco foi cumprido lá. */
 const torresDeixadas = () => { const l = O.noAparelho().filter(d => d.cenario === 'annihilation' && d.estado === 'fim' && d.fim?.venceu).sort((a, b) => b.ts - a.ts)[0]?.fim.leva; return l && Object.keys(l.torres).length ? l : null; };
