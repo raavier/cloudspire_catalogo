@@ -71,7 +71,7 @@ export function pinta() {
   poe($('#vInicio'), el('p', {}, el('a', { href: '../' }, '← Catálogo')), el('h1', {}, 'Campanhas solo'), notaAtual && el('p', { class: 'aviso' }, notaAtual),
     el('div', { class: 'atalhos-i' }, na && el('button', { id: 'bEstat', onclick: () => estatisticas() }, 'Estatísticas'), na && el('button', { id: 'bRelata', onclick: () => { respostas = 0; Relato.janela(null, versao); pinta(); } }, 'Relatar ou sugerir', respostas > 0 && el('i', { class: 'bolha' }, String(respostas))), el('button', { id: 'bNovas', onclick: novidades }, 'Novidades', novo && el('i', { class: 'bolha' }, 'novo'))),
     quadro(g, cs), viva.length > 0 && el('section', {}, el('h2', {}, 'Em andamento'), viva.map((d, i) => andamento(d, !i && temMinha, rotulo(d)))), [...g.capitulos].sort((a, b) => ordem(a) - ordem(b)).map(c => cartao(g, c, !temMinha && c === g.proximo)), outras(g, cs),
-    fim.length > 0 && el('details', { class: 'terminadas', open: dobra }, el('summary', {}, `Terminadas (${fim.length})`), fim.map(d => terminada(d, rotulo(d)))), el('p', { class: 'peq', id: 'situacao' }, situacao(na ? O.agora() : '') || 'A partida fica guardada neste computador.'));
+    fim.length > 0 && el('details', { class: 'terminadas', open: dobra }, el('summary', {}, `Terminadas (${fim.length})`), fim.map(d => terminada(d, rotulo(d)))), el('p', { class: 'peq', id: 'situacao' }, situacao(na ? O.agora() : '') || 'A partida fica guardada neste computador.'), na && el('p', { class: 'peq', id: 'quem' }, 'Você entrou como ', el('b', {}, S.login), '. Campanhas e partidas são desta conta.'));
 }
 export function mostra(nota = '') {
   notaAtual = nota; $('#vJogo').hidden = true; $('#carga').hidden = true; $('#vInicio').hidden = false; pinta(); if (!O.naConta()) return;

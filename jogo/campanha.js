@@ -4,11 +4,14 @@
 /** As partidas dos apps até a versão 13 não diziam a campanha: todas são da primeira. */
 export const PRIMEIRA = 'c0';
 export const daCampanha = d => d.campanha || PRIMEIRA;
+/** O renown de `k` que os capítulos seguintes provam. Desde a versão 14 eles só abrem com a vitória e guardam com quanto renown começaram:
+ *  é o que resta na conta de uma vitória dos apps até a versão 10, que ficava só no aparelho. */
+const prova = (jogo, docs, k) => Math.max(0, ...docs.filter(d => d.campanha && jogo[d.cenario]?.herda?.cenario === k).map(d => d.config?.renown || 0));
 /** Monta uma campanha. `legado` é o melhor renown do capítulo 1 nos apps até a versão 10, que não guardavam a partida. */
 function monta(jogo, id, jogador, docs, legado = 0) {
   const caps = Object.entries(jogo).filter(([, J]) => J.jogador === jogador).sort((a, b) => a[1].capitulo - b[1].capitulo), capitulos = [];
   for (const [k, J] of caps) {
-    const l = docs.filter(d => d.cenario === k), v = l.filter(d => d.estado === 'fim' && d.fim?.venceu).sort((a, b) => b.fim.renown - a.fim.renown)[0], antes = capitulos.at(-1), renown = Math.max(v?.fim.renown || 0, J.capitulo === 1 ? legado : 0);
+    const l = docs.filter(d => d.cenario === k), v = l.filter(d => d.estado === 'fim' && d.fim?.venceu).sort((a, b) => b.fim.renown - a.fim.renown)[0], antes = capitulos.at(-1), renown = Math.max(v?.fim.renown || 0, J.capitulo === 1 ? legado : 0, prova(jogo, docs, k));
     capitulos.push({ k, J, renown, venceu: renown > 0, vitoria: v || null, viva: l.filter(d => d.estado === 'jogando').sort((a, b) => b.ts - a.ts)[0] || null, derrotas: l.filter(d => d.estado === 'fim' && !d.fim?.venceu).length, aberto: J.capitulo === 1 || !!antes?.venceu && antes.J.capitulo === J.capitulo - 1 });
   }
   return { id, jogador, docs, capitulos, n: 1, renown: k => capitulos.find(c => c.k === k)?.renown || 0, total: capitulos.reduce((n, c) => n + c.renown, 0), proximo: capitulos.find(c => c.aberto && !c.venceu) || null, criada: Math.min(...docs.map(d => d.criada || d.ts)), ts: Math.max(0, ...docs.map(d => d.ts)) };
@@ -17,7 +20,7 @@ export const nova = (jogo, jogador) => ({ ...monta(jogo, null, jogador, []), vaz
 /** Todas as campanhas de quem joga, da mais antiga para a mais nova, numeradas por facção. A que só tem partidas abandonadas não aparece. */
 export function campanhas(jogo, docs, legado = 0) {
   const m = new Map(); for (const d of docs) if (jogo[d.cenario]) m.set(daCampanha(d), [...m.get(daCampanha(d)) || [], d]); if (legado && !m.has(PRIMEIRA)) m.set(PRIMEIRA, []);
-  const l = [...m].filter(([id, x]) => x.some(d => d.estado !== 'encerrada') || legado && id === PRIMEIRA).map(([id, x]) => monta(jogo, id, x[0] ? jogo[x[0].cenario].jogador : 'Brawnen', x, id === PRIMEIRA ? legado : 0));
+  const l = [...m].filter(([id, x]) => x.some(d => d.estado !== 'encerrada' || prova(jogo, x, jogo[d.cenario].herda?.cenario)) || legado && id === PRIMEIRA).map(([id, x]) => monta(jogo, id, x[0] ? jogo[x[0].cenario].jogador : 'Brawnen', x, id === PRIMEIRA ? legado : 0));
   l.sort((a, b) => (b.id === PRIMEIRA) - (a.id === PRIMEIRA) || a.criada - b.criada); const n = {}; for (const c of l) c.n = n[c.jogador] = (n[c.jogador] || 0) + 1; return l;
 }
 
