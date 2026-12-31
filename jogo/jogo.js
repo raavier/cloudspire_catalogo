@@ -1,5 +1,5 @@
 // Tela da partida. As regras estão em motor/ e o desenho em tela/; aqui se junta tudo e se devolve a escolha ao motor.
-/* global Conta, S, lerCatalogo */
+/* global Conta, S, lerCatalogo, imagem */
 import { nomeHex } from './motor/mapa.js';
 import { REVISAO } from './motor/partida.js';
 import { $, el, poe, icone, rosto, rico } from './tela/util.js';
@@ -11,10 +11,11 @@ import * as T from './tela/tabuleiro.js';
 import * as U from './tela/unidades.js';
 import * as I from './tela/inicio.js';
 import * as L from './tela/livro.js';
+import { dedo as comDedo, prepara as preparaDedo } from './tela/dedo.js';
 import * as O from './online.js';
 import * as Relato from './relato.js';
 
-const RITMO = 'cs_ritmo', AVISO = 'cs_aviso', VERSAO = new URL(import.meta.url).searchParams.get('v') || '';
+const RITMO = 'cs_ritmo', AVISO = 'cs_aviso', DICA = 'cs_dica_dedo', VERSAO = new URL(import.meta.url).searchParams.get('v') || '';
 let C, P, E, D = null, revendo = false, tecla = null, foco = null, filme = null, ultimo = null, pendente = null, abertas = new Set(localStorage.getItem('cs_ritmo') === 'direto' ? ['novas', 'obj'] : ['obj']);
 
 // ---- guardar: D é o documento da partida aberta (ver online.js)
@@ -46,7 +47,7 @@ const DURA = { anda: 480, ataca: 520, tiro: 560, revida: 520, dano: 620, morre: 
 function para() { clearTimeout(filme?.relogio); filme = null; }
 function toca(l, revendo) { if (!l.length || (ritmo() === 'direto' && !revendo)) return acabou(); para(); K.some(); fechaFolha(); M.opcoes([]); M.acende([]); M.raio(null); filme = { l, i: -1, revendo }; proxima(); }
 function acabou() { para(); M.limpaFx(); E = retrato(P); M.mostra(E); desenha(); M.foca(alvosDoPedido()); }
-function proxima() { clearTimeout(filme.relogio); if (++filme.i >= filme.l.length) return acabou(); filme.b = 0; M.limpaFx(); E = filme.l[filme.i].antes; M.mostra(E); painelCena(); passo(); }
+function proxima() { clearTimeout(filme.relogio); if (!$('#folha').hidden) fechaFolha(); if (++filme.i >= filme.l.length) return acabou(); filme.b = 0; M.limpaFx(); E = filme.l[filme.i].antes; M.mostra(E); painelCena(); passo(); }
 /** Mostra a próxima linha da cena; no fim dela, espera quem joga ou segue sozinho. */
 function passo(rapido) {
   const c = filme.l[filme.i], e = c.passos[filme.b];
@@ -81,7 +82,7 @@ function painelCena() {
   const darb = c.tipo === 'mov' && c.dono === 'ia' && c.passos.some(e => e.k === 'anda' && P.chefe(fichaDa(c, e.q)));
   const cena = el('div', { id: 'cena', class: `${c.vez || ''} t-${c.tipo}` }, el('p', { class: 'olho' }, quem, el('span', {}, `${filme.i + 1} de ${n}`)), el('h2', { 'aria-live': 'polite' }, tituloDa(c)), el('ol', { class: 'rola' }, c.passos.map((e, i) => linhaCena(c, e, i))), pq && el('p', { class: 'porque' }, pq, darb && ` ${P.cen.heroi_ia.nome} vai atrás ${P.cen.heroi ? 'do seu herói' : 'da sua unidade mais próxima'}.`),
     el('div', { class: 'cont' }, el('button', { class: 'pri', id: 'segue', onclick: adiante }, 'Continuar', el('kbd', {}, 'espaço')), n - filme.i > 1 && el('button', { onclick: acabou }, 'Pular tudo'), !filme.revendo && P.podeDesfazer && botaoVolta()), seletor());
-  $('#painel').classList.add('em-cena'); poe($('#quadro'), cena); $('#painel').scrollTop = 0; topo(); forcas(); poe($('#faixa'), el('b', {}, tituloDa(c)), el('span', {}, matchMedia('(hover:hover)').matches ? 'clique no mapa para continuar' : 'toque para continuar')); $('#faixa').hidden = false; $('#faixa').className = c.dono;
+  $('#painel').classList.add('em-cena'); poe($('#quadro'), cena); $('#painel').scrollTop = 0; topo(); forcas(); poe($('#faixa'), el('b', {}, tituloDa(c)), el('span', {}, comDedo() ? 'toque no mapa para continuar' : 'clique no mapa para continuar')); $('#faixa').hidden = false; $('#faixa').className = c.dono;
 }
 function seletor() { const r = ritmo(); return el('div', { class: 'ritmo', role: 'group', 'aria-label': 'Ritmo do jogo' }, [['passo', 'Passo a passo'], ['auto', 'Automático'], ['direto', 'Sem cenas']].map(([v, t]) => el('button', { 'aria-pressed': String(r === v), onclick() { localStorage.setItem(RITMO, v); if (v === 'direto') abertas.add('novas'); if (!filme) return desenha(); if (v === 'direto') return acabou(); $('.ritmo').replaceWith(seletor()); if (filme.b >= filme.l[filme.i].passos.length) { clearTimeout(filme.relogio); if (v === 'auto') filme.relogio = setTimeout(proxima, 900); } } }, t))); }
 
@@ -102,11 +103,27 @@ function tocaHex(h, dedo, t) {
   if (dedo) return folha(K.doHex(E, h), is.map((i, k) => el('button', { class: k ? '' : 'pri', onclick: () => responde(i) }, verbo(P.pedido.opcoes[i]))), [h], K.principal(E, h));
   if (is.length === 1) responde(is[0]); else if (is.length) { foco = h; desenha(); } else fichaDoHex(h);
 }
-const verbo = o => o.texto === nomeHex(o.hex) ? (/Para onde vai|está sem avanço/.test(P.pedido.texto) ? 'Ir para ' : 'Escolher ') + o.texto : o.texto;
+/** O que há para ver numa opção antes de escolher: as peças dela, ou o hex. */
+function corpoDa(o) {
+  const l = [], t = o.terra && P.terra(o.terra), alvo = o.t && o.t.tipo !== 'gate' ? o.t.x : o.s || o.m && (o.m.visto || o.m.aberto) && o.m, h = o.hex || o.m?.h;
+  if (o.peca) l.push(K.daPeca(o.peca, o.lado || 0, true)); if (t) l.push(el('div', { class: 'cf' }, imagem(t.img, 'm', { alt: '', class: 'grande' }), el('h3', {}, `Earthscape ${t.numero}`), el('p', {}, t.hexes.map(h => h.terreno + (h.well ? ' com Source well' : '')).join(', '))));
+  if (o.u) l.push(K.daFicha(o.u)); if (alvo) l.push(K.daFicha(alvo)); if (o.t?.tipo === 'gate') l.push(K.doHex(E, P.gate(o.u?.dono === 'ia' ? 'eu' : 'ia'))); if (!l.length && h) l.push(K.doHex(E, h)); return l;
+}
+/** A folha de uma opção, com o botão de escolher. */
+function veOpcao(i) { const o = P.pedido?.opcoes[i], l = o && corpoDa(o); if (!l?.length) return false; folha(el('div', {}, l, o.aviso && el('p', { class: 'peq errada' }, o.aviso)), [el('button', { class: 'pri', onclick: () => responde(i) }, o.hex ? verbo(o) : 'Escolher: ' + o.texto)], o.hexes || [o.de, o.hex].filter(Boolean), o.u); return true; }
+/** O que o dedo mostra ao segurar. Dentro de um quadro aberto, num balão; fora, na folha, sem cobrir o mapa. */
+function sobDedo(t, x, y) {
+  if (!P || !t.closest || $('#vJogo').hidden) return false; const op = t.closest('#ops [data-i]'); if (op && !pendente && veOpcao(+op.dataset.i)) return true;
+  if (t.closest('#mapa')) { const h = M.hexDe({ clientX: x, clientY: y }); if (h) folha(K.doHex(E, h), null, [h], K.principal(E, h)); return !!h; }
+  const a = t.closest('[data-f],[data-p]'), d = a && K.doElemento(E, a.dataset); if (!d) return false;
+  if ($('#dlg').open) K.flutua(d.corpo, x, y, true); else folha(d.corpo, null, [d.x?.h].filter(Boolean), d.x); return true;
+}
+preparaDedo(sobDedo);
+const verbo = o => o.hex && o.texto === nomeHex(o.hex) ? (/Para onde vai|está sem avanço/.test(P.pedido.texto) ? 'Ir para ' : 'Escolher ') + o.texto : o.texto;
 { // qualquer elemento do painel com data-f (ficha em jogo) ou data-p (peça) mostra a ficha dela
   const acha1 = e => e.target.closest?.('[data-f],[data-p]');
-  document.addEventListener('pointerover', e => { if (e.pointerType !== 'mouse' || !P) return; const a = acha1(e); if (!a) { if (!e.target.closest?.('#mapa')) K.some(); return; } const d = K.doElemento(E, a.dataset); if (!d) return; M.raio(d.x); if (d.x?.h) M.acende([d.x.h]); K.flutua(d.corpo, e.clientX, e.clientY); });
-  document.addEventListener('pointerout', e => { if (e.pointerType === 'mouse' && P && E && acha1(e)) { K.some(); M.raio(null); M.acende([]); } });
+  document.addEventListener('pointerover', e => { if (e.pointerType !== 'mouse' || comDedo() || !P) return; const a = acha1(e); if (!a) { if (!e.target.closest?.('#mapa')) K.some(); return; } const d = K.doElemento(E, a.dataset); if (!d) return; M.raio(d.x); if (d.x?.h) M.acende([d.x.h]); K.flutua(d.corpo, e.clientX, e.clientY); });
+  document.addEventListener('pointerout', e => { if (e.pointerType === 'mouse' && !comDedo() && P && E && acha1(e)) { K.some(); M.raio(null); M.acende([]); } });
   document.addEventListener('keyup', e => { if (e.key === tecla) e.preventDefault(); tecla = null; }); // sem isto, soltar o espaço apertaria também o botão com foco
   document.addEventListener('keydown', e => {
     if (P && !$('#dlg').open && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); if (!e.repeat) volta(); return; }
@@ -123,13 +140,16 @@ const cartaPt = id => { const c = P.carta(id); return (c.pt || c.texto).map(rico
 const resumo = f => [[f.vida != null && `vida ${f.vida}`, f.ataque != null && `ataque ${f.ataque}`, f.movimento != null && `${f.movimento} passos`, ...Object.entries(f.melhorias || {}).filter(x => x[1]).map(([k, n]) => `${n} ${k}`)].filter(Boolean).join(' · '), (f.talentos || []).map(K.nomeTal).join(', ')].filter(Boolean).join(' · ');
 /** Na hora de construir ou de montar a pilha: quantas fichas daquele tipo ainda há. */
 const restam = id => { const p = P.peca(id); if (!/^(Construir qual|Fase Prep|Embaixo)/.test(P.pedido.texto) || p.conjunto !== P.cen.jogador || p.tipo === 'hero') return null; const { livres, total } = U.conta(p); return el('small', { class: 'restam' }, livres > 1 ? `${livres} de ${total} no barracks` : `última das ${total} no barracks`.replace('última das 1', 'a única')); };
+/** No toque, `pointerenter` vem junto com o próprio toque: não serve para mostrar nada antes. */
+const soMouse = e => !e.pointerType || e.pointerType === 'mouse';
 function botao(o, i, n) {
-  const f = o.peca ? P.peca(o.peca).lados[o.lado || 0] : null, t = o.terra && P.terra(o.terra), alvo = o.t && o.t.tipo !== 'gate' ? o.t.x : o.s || o.m && (o.m.visto || o.m.aberto) && o.m || null, x = !f && (o.u || alvo), marca = v => () => M.acende(v ? o.hexes || [o.de, o.hex].filter(Boolean) : []);
+  const f = o.peca ? P.peca(o.peca).lados[o.lado || 0] : null, t = o.terra && P.terra(o.terra), alvo = o.t && o.t.tipo !== 'gate' ? o.t.x : o.s || o.m && (o.m.visto || o.m.aberto) && o.m || null, x = !f && (o.u || alvo), marca = v => e => soMouse(e) && M.acende(v ? o.hexes || [o.de, o.hex].filter(Boolean) : []);
   const b = el('button', { class: 'opc' + (o.passa ? ' passa' : ''), 'data-n': n, 'data-i': i, onclick: () => responde(i) }, el('span', { class: 'n' }, String(n)), f && rosto(f.img, { d: { 'data-p': `${o.peca}:${o.lado || 0}` } }), t && rosto(t.img, { classe: 'terra' }), x && rosto(P.face(x).img, { classe: x.dono, d: { 'data-f': x.id } }), o.u && o.t && [icone('segue'), alvo ? rosto(P.face(alvo).img, { classe: alvo.dono, d: { 'data-f': alvo.id } }) : el('span', { class: 'rosto brasao ia' }, icone('gate'))], !f && !x && !t && o.melhoria && el('span', { class: 'mel-h ' + o.melhoria }, icone(o.melhoria)),
     el('span', { class: 'tx' }, o.texto, f && el('small', {}, resumo(f)), f && restam(o.peca), o.carta && el('small', {}, cartaPt(o.carta)), o.aviso && el('small', { class: 'alerta' }, o.aviso), o.avanco && el('small', {}, rico(o.avanco.pt || o.avanco.texto)), t && !o.hexes && el('small', {}, t.hexes.map(h => h.terreno + (h.well ? ' com well' : '')).join(', '))));
-  if (o.hexes || o.hex) { b.onpointerenter = b.onfocus = marca(true); b.onpointerleave = b.onblur = marca(false); } return b;
+  if (o.hexes || o.hex) { b.onpointerenter = b.onfocus = marca(true); b.onpointerleave = b.onblur = marca(false); }
+  return f || t || x || o.u ? el('div', { class: 'op-i' }, b, el('button', { class: 'info', 'aria-label': `Ver ${o.texto}`, onclick: () => veOpcao(i) }, 'i')) : b;
 }
-function chip(o, i, n) { const k = /Para onde vai|sem avanço/.test(P.pedido.texto) ? M.torresEm(o.hex).length : 0, b = el('button', { class: 'chip', 'data-n': n, 'data-i': i, onclick: () => responde(i) }, o.texto, k > 0 && el('i', { title: `${k} torre${k > 1 ? 's' : ''} inimiga${k > 1 ? 's' : ''} alcança${k > 1 ? 'm' : ''}` }, String(k))); b.onpointerenter = b.onfocus = () => M.acende([o.hex]); b.onpointerleave = b.onblur = () => M.acende([]); return b; }
+function chip(o, i, n) { const k = /Para onde vai|sem avanço/.test(P.pedido.texto) ? M.torresEm(o.hex).length : 0, b = el('button', { class: 'chip', 'data-n': n, 'data-i': i, onclick: () => responde(i) }, o.texto, k > 0 && el('i', { title: `${k} torre${k > 1 ? 's' : ''} inimiga${k > 1 ? 's' : ''} alcança${k > 1 ? 'm' : ''}` }, String(k))); b.onpointerenter = b.onfocus = e => soMouse(e) && M.acende([o.hex]); b.onpointerleave = b.onblur = e => soMouse(e) && M.acende([]); return b; }
 function painel() {
   const q = P.pedido, novas = P.log.slice(P.marcaLog || 0), pergunta = el('h2', { id: 'pergunta', 'aria-live': 'polite' }), extra = el('div', { id: 'extra' }), ops = el('div', { id: 'ops' }), pe = el('div', { id: 'pe' }); $('#painel').classList.remove('em-cena'); $('#faixa').hidden = true;
   const vezDe = P.fim ? 'Fim da partida' : P.vez === 'ia' ? `Turno ${P.de('ia')}: você decide` : P.vez ? 'Sua vez' : FASES.find(f => f[0] === P.fase)?.[1] || P.fase;
@@ -137,7 +157,7 @@ function painel() {
   else {
     pergunta.textContent = q.texto; const aj = ajudaDa(q.texto); if (aj) extra.append(el('p', { class: 'porque' }, aj)); if (q.carta) extra.append(el('p', {}, cartaPt(q.carta))); if (q.peca) extra.append(K.daPeca(q.peca, 0, true)); if (q.avisos?.length) extra.append(el('ul', { class: 'avisos' }, q.avisos.map(a => el('li', { class: a.tom }, a.t))));
     const l = q.opcoes.map((o, i) => [o, i]).filter(([o]) => !foco || o.hex === foco || o.passa), curtas = l.filter(([o]) => o.hex && !o.t && !o.s && !o.u && !o.m), resto = l.filter(x => !curtas.includes(x)); let n = 0;
-    if (curtas.length) ops.append(el('p', { class: 'peq' }, 'Escolha um hex aceso no mapa ou aqui:'), el('div', { class: 'curtas' }, curtas.map(([o, i]) => chip(o, i, ++n))));
+    if (curtas.length) ops.append(el('p', { class: 'peq' }, comDedo() ? 'Toque num hex aceso do mapa para ver antes de escolher, ou escolha aqui:' : 'Escolha um hex aceso no mapa ou aqui:'), el('div', { class: 'curtas' }, curtas.map(([o, i]) => chip(o, i, ++n))));
     ops.append(...resto.map(([o, i]) => botao(o, i, ++n))); if (foco) ops.append(el('button', { class: 'opc passa', onclick() { foco = null; desenha(); } }, 'Ver todas as opções')); M.opcoes(q.opcoes);
   }
   if (P.fim) M.opcoes([]);
@@ -147,7 +167,8 @@ function painel() {
     poe($('#faixa'), el('b', {}, 'Confirme no painel')); $('#faixa').hidden = false; $('#faixa').className = '';
   }
   if (!pendente && !P.podeDesfazer && P.respostas.length && P.novidade) pe.append(el('p', { class: 'peq' }, `Daqui não dá para voltar, porque já apareceu: ${P.novidade}.`)); if (ultimo?.length && !pendente) pe.append(el('button', { onclick: () => toca(ultimo, true) }, '↺ Rever as cenas'));
-  poe($('#quadro'), el('div', { class: 'caixa' + (P.vez === 'ia' ? ' ia' : '') }, el('div', { class: 'cab' }, el('p', { class: 'olho' }, vezDe), !pendente && !revendo && P.respostas.length > 0 && botaoVolta()), pergunta, extra, ops, pe), el('details', { id: 'novas', open: abertas.has('novas'), ontoggle: lembra('novas') }, el('summary', {}, 'O que acabou de acontecer'), novas.length ? el('ol', {}, doNovo(novas).map(linha)) : el('p', { class: 'peq' }, 'Nada ainda.')));
+  const dica = comDedo() && !localStorage.getItem(DICA) && !P.fim && el('div', { class: 'novidade', id: 'dica' }, icone('olho'), el('span', {}, 'Segure o dedo em qualquer peça, opção ou símbolo para ver o que é. O botão ', el('b', {}, 'i'), ' faz o mesmo nas opções.'), el('button', { onclick: () => { localStorage.setItem(DICA, '1'); $('#dica').remove(); } }, 'Entendi'));
+  poe($('#quadro'), dica, el('div', { class: 'caixa' + (P.vez === 'ia' ? ' ia' : '') }, el('div', { class: 'cab' }, el('p', { class: 'olho' }, vezDe), !pendente && !revendo && P.respostas.length > 0 && botaoVolta()), pergunta, extra, ops, pe), el('details', { id: 'novas', open: abertas.has('novas'), ontoggle: lembra('novas') }, el('summary', {}, 'O que acabou de acontecer'), novas.length ? el('ol', {}, doNovo(novas).map(linha)) : el('p', { class: 'peq' }, 'Nada ainda.')));
 }
 const lembra = k => function () { if (this.open) abertas.add(k); else abertas.delete(k); };
 /** Quem está em jogo e quem ainda vem, dos dois lados. */

@@ -69,8 +69,8 @@ function influencia() {
     const inf = P.influencia(d, E.spires); for (const [h, x] of P.hexes) if (x.t >= 0 && inf.has(x.g)) l.push(d === 'ia' && minha.has(x.g) ? hexagono(h, 'influi ia dentro', { transform: em(h) + ' scale(.78)' }) : hexagono(h, 'influi ' + d)); // onde os dois têm, a deles vira um contorno por dentro
     for (const [h, x] of P.hexes) if (x.well && !cheio.has(h) && (x.g === 'f' + d || !x.g.startsWith('f') && (d === 'ia' || inf.has(x.g)))) l.push(sv('circle', { r: d === 'eu' ? 52 : 40, class: 'cabe-torre ' + d, transform: em(h) }));
   }
-  camada.influi.replaceChildren(...l); const g = $('#legenda'); g.hidden = !on.length;
-  g.replaceChildren(...on.map(d => { const p = document.createElement('p'); p.className = d; p.textContent = d === 'eu' ? 'Verde: sua influência. Anel: onde você pode construir.' : `Roxo: influência ${P.de('ia')}. Anel: onde podem construir; no solo, nem precisam de influência.`; return p; }));
+  camada.influi.replaceChildren(...l); const g = $('#legenda'); const p = liga(PERIGO, '0'); g.hidden = !on.length && !p;
+  g.replaceChildren(...[p && 'perigo', ...on].filter(Boolean).map(d => { const p = document.createElement('p'); p.className = d; p.textContent = d === 'perigo' ? 'Vermelho: quantos dados as torres inimigas rolam contra quem parar no hex.' : d === 'eu' ? 'Verde: sua influência. Anel: onde você pode construir.' : `Roxo: influência ${P.de('ia')}. Anel: onde podem construir; no solo, nem precisam de influência.`; return p; }));
 }
 export function opcoes(ops) {
   const m = new Map(); ops.forEach((o, i) => { if (o.hex) m.set(o.hex, [...m.get(o.hex) || [], i]); });
@@ -121,7 +121,7 @@ function ve() { const s = $('#mapa'); s.setAttribute('viewBox', [vista.x, vista.
 const agora = () => vista, escala = () => { const r = $('#mapa').getBoundingClientRect(); return Math.max(vista.w / r.width, vista.h / r.height); };
 function ponto(e) { const q = $('#mapa').createSVGPoint(); q.x = e.clientX; q.y = e.clientY; return q.matrixTransform($('#mapa').getScreenCTM().inverse()); }
 function zoom(f, p) { mexeu = true; destino = null; cancelAnimationFrame(quadro); const w = Math.min(9000, Math.max(450, vista.w * f)), k = w / vista.w; p ||= { x: vista.x + vista.w / 2, y: vista.y + vista.h / 2 }; vista = { x: p.x - (p.x - vista.x) * k, y: p.y - (p.y - vista.y) * k, w, h: vista.h * k }; ve(); }
-const hexDe = e => { const p = ponto(e), l = [...P.hexes.keys()].map(h => { const [x, y] = xy(h); return [Math.hypot(x - p.x, y - p.y), h]; }).sort((a, b) => a[0] - b[0])[0]; return l[0] < R ? l[1] : null; };
+export const hexDe = e => { const p = ponto(e), l = [...P.hexes.keys()].map(h => { const [x, y] = xy(h); return [Math.hypot(x - p.x, y - p.y), h]; }).sort((a, b) => a[0] - b[0])[0]; return l[0] < R ? l[1] : null; };
 
 const marcaDe = e => e.target.closest?.('[data-t]')?.dataset.t;
 { // gestos

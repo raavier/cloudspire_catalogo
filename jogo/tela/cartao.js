@@ -18,7 +18,7 @@ const conta = l => [...l.reduce((m, n) => m.set(n, (m.get(n) || 0) + 1), new Map
 export function daPeca(id, l = 0, grande) {
   const p = P.peca(id), f = p.lados[l], m = f.melhorias;
   return el('div', { class: 'cf' }, grande && imagem(f.img, 'm', { alt: f.nome, class: 'grande' }), el('header', {}, !grande && rosto(f.img), el('div', {}, el('h3', {}, f.nome, f.promovido ? ' ★' : ''), el('small', {}, TIPO[p.tipo] || p.tipo, f.custo?.source != null ? ` · custa ${f.custo.source} Source` : f.custo?.cp ? ` · custa ${f.custo.cp} CP` : ''))),
-    el('div', { class: 'nums' }, f.vida != null && num('vida', f.vida, 'vida'), f.ataque != null && num('ataque', f.ataque, 'ataque'), f.movimento != null && num('movimento', f.movimento, 'passos'), m && Object.entries(m).filter(x => x[1]).map(([k, n]) => num(k, n, k)), f.capacidade > 0 && num('estrela', f.capacidade, 'cabem')), regras(p, P.meus.includes(id) ? 'eu' : p.conjunto === P.cen.ia ? 'ia' : /^Landmarks/.test(p.conjunto) ? 'neutro' : 'eu', l), talentos(f.talentos || []));
+    el('div', { class: 'nums' }, f.vida != null && num('vida', f.vida, 'vida'), f.ataque != null && num('ataque', f.ataque, 'ataque'), f.movimento != null && num('movimento', f.movimento, 'passos'), m && Object.entries(m).filter(x => x[1]).map(([k, n]) => num(k, n, k)), f.capacidade > 0 && num('estrela', f.capacidade, 'cabem')), regras(p, P.meus.includes(id) ? 'eu' : p.conjunto === P.cen.ia ? 'ia' : /^Landmarks/.test(p.conjunto) ? 'neutro' : 'eu', l), talentos(f.talentos || []), grande && p.tipo !== 'spire' && p.lados[1] && el('details', {}, el('summary', {}, 'Ver os dois lados da ficha'), lados(p, P.meus.includes(id) || p.conjunto !== P.cen.ia ? 'eu' : 'ia')));
 }
 /** Quantas peças ainda entram numa torre sua, e quanto custa a próxima. */
 function cabeMais(x) {
@@ -59,12 +59,15 @@ export function doElemento(E, d) { if (d.f) { const x = tudo(E).find(x => String
 export { acha };
 
 // ---- flutuante
-let espera = 0;
-export function some() { clearTimeout(espera); $('#flutua').hidden = true; }
-export function flutua(corpo, x, y) {
-  clearTimeout(espera); espera = setTimeout(() => {
-    const f = $('#flutua'); f.replaceChildren(corpo); f.hidden = false; f.style.left = f.style.top = '0px'; const r = f.getBoundingClientRect(), m = 10;
-    let a = x + 22, b = y + 14; if (a + r.width > innerWidth - m) a = x - r.width - 22; if (b + r.height > innerHeight - m) b = innerHeight - m - r.height;
+let espera = 0; const F = $('#flutua');
+// É um popover, e vai para dentro do quadro aberto: fora dele, ficaria por baixo ou sem responder ao toque.
+export function some() { clearTimeout(espera); F.hidden = true; if (F.showPopover && F.matches(':popover-open')) F.hidePopover(); }
+/** Com o mouse, do lado do ponteiro e depois de uma pausa; no toque, acima do dedo, na hora, e dá para rolar. */
+export function flutua(corpo, x, y, dedo = false) {
+  const poe = () => {
+    some(); const f = F, lar = $('#dlg').open ? $('#dlg') : document.body; if (f.parentNode !== lar) lar.append(f); f.replaceChildren(corpo); f.className = dedo ? 'dedo-b' : ''; f.hidden = false; f.showPopover?.(); f.style.left = f.style.top = '0px'; const r = f.getBoundingClientRect(), m = 10;
+    let a = x + 22, b = y + 14; if (dedo) { a = Math.min(innerWidth - m - r.width, x - r.width / 2); b = y - r.height - 26; if (b < m) b = y + 30; } else if (a + r.width > innerWidth - m) a = x - r.width - 22; if (b + r.height > innerHeight - m) b = innerHeight - m - r.height;
     f.style.left = Math.max(m, a) + 'px'; f.style.top = Math.max(m, b) + 'px';
-  }, 130);
+  };
+  clearTimeout(espera); if (dedo) poe(); else espera = setTimeout(poe, 130);
 }
