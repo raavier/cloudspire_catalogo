@@ -246,7 +246,7 @@ export class Rodada extends Fases {
   avisoDoAtaque(t) { const c = ['heroi', 'minion', 'landmark'].includes(t.tipo) && t.dano > 0 && this.previsao(t.x, t.dano).chama; return c ? `Cuidado: sobra 1 de vida, e ele invoca ${c}.` : undefined; }
   *meusAtaques(quem) {
     for (;;) {
-      const ops = this.ativas('eu').filter(u => !u.atacou && quem(u)).flatMap(u => this.alvos(u).map(t => ({ texto: `${this.onde(u)} em ${this.textoAlvo(t)}: ${t.tipo === 'marco' ? 'abre a passagem' : t.tipo === 'spire' ? (t.mata ? 'derrota' : t.dano ? 'tira melhoria' : 'não tira nada') : t.dano + ' de dano' + (t.mata ? ', derrota' : '')}`, hex: t.x.h, de: u.h, u, t, aviso: this.avisoDoAtaque(t) })));
+      const ops = this.ativas('eu').filter(u => !u.atacou && quem(u)).flatMap(u => this.alvos(u).map(t => ({ texto: `${this.onde(u)} em ${this.textoAlvo(t)}: ${t.tipo === 'marco' ? 'abre a passagem' + (this.estadoDaCaverna(t.x).ok ? '' : ', mas ela não tem destino') : t.tipo === 'spire' ? (t.mata ? 'derrota' : t.dano ? 'tira melhoria' : 'não tira nada') : t.dano + ' de dano' + (t.mata ? ', derrota' : '')}`, hex: t.x.h, de: u.h, u, t, aviso: this.avisoDoAtaque(t) })));
       if (!ops.length) return;
       if (!ops.some(o => o.t.deve || (!this.heroi(o.u) && !this.elfin(o.u) && o.t.tipo !== 'marco'))) ops.push({ texto: 'Encerrar os ataques', passa: true });
       const o = yield* this.escolhe('Ataque: qual agora?', ops, { sempre: true }); if (o.passa) return;
@@ -262,7 +262,7 @@ export class Rodada extends Fases {
       const o = yield* this.escolhe('Exploração: olhar um landmark?', [...ops, { texto: 'Não explorar', passa: true }]); if (o.passa) return;
       const m = o.m; vistos.add(m); if (!m.visto) this.trava(`o landmark de ${nomeHex(m.h)}`); m.visto = true;
       if (this.tem(m, 'Foreboding')) this.diz(`${this.nome(m)} tem Foreboding: precisa ser revelado.`, { h: m.h });
-      else if (!(yield* this.confirma(`É ${this.nome(m)}. Revelar?`, 'Revelar', 'Deixar fechado', { peca: m.peca, hex: m.h, avisos: this.avisosDoRift(m) }))) continue;
+      else if (!(yield* this.confirma(`É ${this.nome(m)}. Revelar?`, 'Revelar', 'Deixar fechado', { peca: m.peca, hex: m.h, avisos: this.avisosDoRift(m) || this.avisoDaCaverna(m) }))) continue;
       yield* this.revela(m); this.confereWave();
     }
   }

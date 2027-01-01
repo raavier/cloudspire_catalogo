@@ -41,7 +41,7 @@ export class Movimento extends Combate {
           if (this.rift(v) && !rift && !this.tem(u, 'Stubborn')) {
             const outros = this.marcos.filter(m => m !== marco && this.rift(m.h) && this.unidadeEm(m.h)?.dono !== u.dono && !visto.has(m.h));
             if (outros.length) for (const m of outros) segue(m.h, { h: v, tele: m.h }, desl, true); else if (!x && !this.marcos.some(m => m !== marco && this.rift(m.h))) segue(v, { h: v }, desl, true);
-          } else if (this.caverna(v) && heroi && u.dono === 'eu' && marco.vida <= 0 && this.trocasDaCaverna(marco).length) segue(v, { h: v, para: true }, desl, rift);
+          } else if (this.caverna(v) && heroi && u.dono === 'eu' && marco.vida <= 0 && (this.config.revisao >= 7 ? !x || x === u : this.trocasDaCaverna(marco).length)) segue(v, { h: v, para: true }, desl, rift);
           continue;
         }
         if (!torre && !this.andavel(u, v)) continue;
@@ -129,7 +129,18 @@ export class Movimento extends Combate {
     const l = [...alcance(x.h, h => this.hexes.has(h))].filter(([h]) => this.andavel(x, h) && this.livre(h)), m = Math.min(...l.map(y => y[1]));
     return (yield* this.escolhe(`Para onde vai ${this.nome(x)}, deslocado?`, l.filter(y => y[1] === m).map(([h]) => ({ texto: nomeHex(h), hex: h })))).hex;
   }
+  /** O que a caverna faz agora: o texto da ficha e o dos avisos. Sem landmark fechado numa ilha vizinha, não há com o que trocar. */
+  estadoDaCaverna(m) {
+    const l = this.trocasDaCaverna(m).map(x => nomeHex(x.h)), com = `um landmark fechado de uma ilha vizinha: ${l.join(', ')}`, nada = 'Os landmarks das ilhas vizinhas já foram todos revelados';
+    if (m.vida > 0) return { ok: !!l.length, t: l.length ? `Fechada. Um ataque seu abre a passagem, e aí um herói pode entrar e trocar de lugar com ${com}.` : `Fechada, e sem destino. ${nada}.` };
+    return { ok: !!l.length, t: l.length ? `Aberta. Um herói que entrar troca de lugar com ${com}.` : `Aberta, mas sem destino. ${nada}, então não há com o que trocar de lugar. ${this.config.revisao >= 7 ? 'Um herói ainda pode entrar e parar aqui.' : 'Por isso seus heróis não podem entrar nesta partida.'}` };
+  }
+  /** O que acontece com o herói que escolher este destino. */
+  textoDaCaverna(h, u) { const m = h !== u.h && this.caverna(h); return !m ? '' : this.trocasDaCaverna(m).length ? ': entra na caverna e troca de lugar com um landmark fechado' : ': para na caverna, sem trocar de lugar'; }
+  /** Revelar este landmark deixaria uma caverna sem destino? */
+  avisoDaCaverna(m) { return this.marcos.filter(c => c !== m && this.caverna(c.h)).filter(c => { const l = this.trocasDaCaverna(c); return l.length === 1 && l[0] === m; }).map(c => ({ t: `É o último destino de ${this.nome(c)} (${nomeHex(c.h)}): se você o revelar, a passagem não leva a mais nenhum lugar.`, tom: 'ruim' })); }
   *passagem(u, m) {
+    if (!this.trocasDaCaverna(m).length) return this.diz(`${this.nome(u)} entra em ${this.nome(m)}, mas não há landmark fechado numa ilha vizinha para trocar de lugar.`, { h: m.h });
     const o = yield* this.escolhe('A passagem secreta troca de lugar com qual landmark fechado?', this.trocasDaCaverna(m).map(x => ({ texto: nomeHex(x.h), hex: x.h, x }))), a = m.h;
     m.h = o.x.h; o.x.h = a; u.h = m.h; this.leva(u); this.diz(`${this.nome(u)} atravessa a passagem até ${nomeHex(m.h)}.`, { h: m.h });
   }
@@ -220,7 +231,7 @@ export class Movimento extends Combate {
     const v = this.unidades.includes(u) && !u.item ? vizinhos(u.h) : [], perto = this.itens.filter(i => v.includes(i.h) && !this.unidadeEm(i.h));
     if (perto.length) { const o = yield* this.escolhe(`${this.nome(u)} está ao lado de uma pesquisa. Pegar antes de mover?`, [...perto.map(i => ({ texto: `Pegar a Pesquisa ${i.n} (${nomeHex(i.h)})`, hex: i.h, i })), { texto: 'Não pegar', passa: true }]); if (o.i) { this.itens = this.itens.filter(x => x !== o.i); u.item = o.i.n; this.diz(`${this.nome(u)} pega a Pesquisa ${o.i.n}. Agora é levar à fortaleza.`, { h: o.i.h, eu: 1, forte: 1 }); } }
     const naFila = this.fila.eu.includes(u), D = this.ateMarca(u, this.gate('ia')), l = this.destinosHeroi(u);
-    const ops = l.map(c => ({ texto: c.fim === this.gate('eu') ? 'Voltar à fortaleza' : nomeHex(c.fim) + (c.rift ? ' pelo gateport' : '') + (c.tox ? ` (${c.tox} de dano no caminho)` : '') + (this.cen.rendicao === this.nomeBase(u) && this.dist(c.fim, this.gate('ia')) === 1 ? ': entrega os termos e encerra o cenário' : ''), hex: c.fim, c }));
+    const ops = l.map(c => ({ texto: c.fim === this.gate('eu') ? 'Voltar à fortaleza' : nomeHex(c.fim) + (c.rift ? ' pelo gateport' : '') + (c.tox ? ` (${c.tox} de dano no caminho)` : '') + (this.cen.rendicao === this.nomeBase(u) && this.dist(c.fim, this.gate('ia')) === 1 ? ': entrega os termos e encerra o cenário' : '') + this.textoDaCaverna(c.fim, u), hex: c.fim, c }));
     if (!naFila || !l.some(c => D(c.fim) < Infinity)) ops.push({ texto: 'Não mover', passa: true });
     const o = yield* this.escolhe(`Para onde vai ${this.nome(u)}?`, ops, { de: u.h, sempre: true });
     u.jaFoi = true; if (o.c) yield* this.anda(u, o.c.rota);

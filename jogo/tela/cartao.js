@@ -33,6 +33,8 @@ function contraHeroi(x) {
   const h = [...P.unidades, ...P.fila.eu].find(u => u.dono === 'eu' && P.heroi(u)); if (!h || P.ataque(x) == null) return null; const d = P.reduz(h, P.ataque(x, h), x), n = P.nome(h);
   return el('p', { class: 'peq duelo-f' }, `Um golpe dele em ${n} tira ${d}${d <= 0 && P.heroi(x) ? ', então ele não ataca' : ''}. `, P.podeMirar(h, x) ? `Um golpe de ${n} nele tira ${P.reduz(x, P.ataque(h, x), h)}.` : `${n} não pode atacá-lo, porque ele voa; só quem tem Air Defense ou Flying pode.`);
 }
+/** A caverna diz se leva a algum lugar agora, e por quê. */
+function passagem(x) { const m = P.marcos.find(m => m.id === x.id), c = m && P.caverna(m.h) === m && P.estadoDaCaverna(m); return c && el('p', { class: 'peq ' + (c.ok ? 'certa' : 'errada') }, c.t); }
 /** Uma ficha em jogo, com o estado de agora. */
 export function daFicha(x, grande) {
   const f = P.face(x), p = P.peca(x.peca), forte = P.conta(x, 'fortificação'), alc = P.alcanceDe(x), ult = x.melhorias?.at(-1), extra = x.equip ? P.peca(x.equip).lados[0] : null, soma = P.conta(x, 'ataque'), ev = evolui(p, x.dono, x);
@@ -42,7 +44,7 @@ export function daFicha(x, grande) {
     el('div', { class: 'nums' }, n), x.spire && el('div', { class: 'pilha-mel' }, x.melhorias.map((m, i) => el('span', { class: 'mel-h ' + m + (i === x.melhorias.length - 1 ? ' cai' : ''), title: m }, icone(m)))), x.spire && ult && el('p', { class: 'peq' }, `O próximo golpe tira ${ult}${ult === 'fortificação' ? ', e precisa causar 2 ou mais' : ''}.`), x.spire && x.dono === 'eu' && el('p', { class: 'peq cabe' }, cabeMais(x)), x.spire && x.dono === 'eu' && P.posto.includes(x.h) && el('p', { class: 'peq errada' }, 'Torre do posto: se ela cair, você perde o cenário.'), x.vida != null && x.h && x.dono === 'ia' && contraHeroi(x),
     soma > 0 && f.ataque != null && !x.spire && el('p', { class: 'peq' }, `Ataque ${P.ataque(x)}: ${f.ataque} da ficha + ${soma} de peças.`), ev && el('p', { class: 'evolui' }, icone('estrela'), el('span', {}, ev, x.dono === 'eu' && !x.lado && p.lados[1] && ` No lado ★: ${muda(p)}.`)),
     extra && equipado(extra, true), x.item && el('p', { class: 'peq certa' }, `Leva a Pesquisa ${x.item}. Ela conta quando voltar à fortaleza.`), x.spire && P.marca[x.dono === 'eu' ? 'ia' : 'eu'] === x.id && el('p', { class: 'peq' }, x.dono === 'eu' ? 'É para cá que os minions inimigos vão.' : 'É para cá que os seus minions vão.'),
-    regras(p, x.dono, x.lado), x.grupo?.length ? el('p', { class: 'peq' }, `Embaixo, prontos para assumir: ${conta(x.grupo.map(g => P.nome(g)))}.`) : null, talentos([...f.talentos || [], ...extra?.talentos || []], x.dono === 'ia'), grande && !x.spire && p.lados[1] && el('details', {}, el('summary', {}, 'Ver os dois lados da ficha'), lados(p, x.dono)));
+    passagem(x), regras(p, x.dono, x.lado), x.grupo?.length ? el('p', { class: 'peq' }, `Embaixo, prontos para assumir: ${conta(x.grupo.map(g => P.nome(g)))}.`) : null, talentos([...f.talentos || [], ...extra?.talentos || []], x.dono === 'ia'), grande && !x.spire && p.lados[1] && el('details', {}, el('summary', {}, 'Ver os dois lados da ficha'), lados(p, x.dono)));
 }
 function terreno(E, h) {
   // Só interessa a torre que atiraria em quem está ali, ou em quem parasse num hex vazio.
