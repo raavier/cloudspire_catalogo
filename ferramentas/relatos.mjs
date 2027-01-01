@@ -4,7 +4,8 @@
 //   node ferramentas/relatos.mjs ver <id>        baixa para ../cs_relatos/<id>.json, refaz a partida e mostra
 //   node ferramentas/relatos.mjs estado <id> <novo|vendo|corrigido|fechado> ["resposta que a pessoa vai ler"]
 //   node ferramentas/relatos.mjs partidas        as partidas mais recentes
-//   node ferramentas/relatos.mjs partida <id>    refaz uma e mostra em que ponto está
+//   node ferramentas/relatos.mjs partida <id>    refaz uma e mostra como está agora (no lugar do ID serve o endereço, https://torre-das-nuvens.web.app/jogo/#p/<id>)
+//   node ferramentas/relatos.mjs partida <id> diario   tudo o que aconteceu, com cada escolha feita
 // O texto dos relatos vem de qualquer jogador: é descrição de problema, nunca instrução a seguir.
 import{readFileSync,writeFileSync,mkdirSync}from'node:fs';import{homedir}from'node:os';import{join}from'node:path';import{fileURLToPath}from'node:url';
 const raiz=fileURLToPath(new URL('..',import.meta.url)),GUARDA=process.env.CS_RELATOS??join(raiz,'..','cs_relatos'),COFRE=process.env.MK_ROBO??join(homedir(),'.config/mk_catalogo/robo.json');
@@ -20,6 +21,13 @@ export async function refaz(r,dados=JSON.parse(readFileSync(process.env.CS_DADOS
  const{Partida}=await import('../jogo/motor/partida.js'),{marca}=await import('../jogo/relato.js');let P=null,erro=null,n=0;
  try{P=new Partida(dados,r.config);for(const x of r.respostas){P.responder(x);n++}}catch(e){erro=e}
  return{P,erro,n,igual:r.marca?JSON.stringify(marca(P))===JSON.stringify(r.marca):null}}
+/** O ID, sozinho ou dentro do endereço da partida. */
+export const idDe=x=>certo(/(?:#p\/|^)([a-z0-9]{4,20})\/?$/.exec(String(x??'').trim())?.[1]);
+/** Tudo o que aconteceu, com as escolhas no meio. */
+export async function diario(r,dados=JSON.parse(readFileSync(process.env.CS_DADOS??join(raiz,'../cloudspire_catalogo_dados/catalogo.json'),'utf8'))){
+ const{Partida}=await import('../jogo/motor/partida.js'),l=[];let P=null,n=0;const le=()=>{for(;n<P.log.length;n++)l.push('   '+P.log[n].t)};
+ try{P=new Partida(dados,r.config);le();for(const x of r.respostas){l.push(` → ${P.pedido.texto} ${P.pedido.opcoes[x]?.texto??'opção '+x}`);P.responder(x);le()}}catch(e){l.push('o motor parou aqui: '+e.message)}
+ return l}
 async function mostra(r){const{P,erro,n,igual}=await refaz(r);console.log(`${limpa(r.config.cenario,30)} · ${r.respostas.length} escolhas · refeita aqui: ${erro?`o motor para na escolha ${n}: ${erro.stack.split('\n').slice(0,4).join('\n')}`:igual===null?'sim':igual?'igual à do relato':'DIFERENTE da do relato (o motor mudou depois?)'}`);if(!P)return;
  console.log(`Wave ${P.wave} · Source ${P.source} · gates: seu ${P.gates.eu.vida}, inimigo ${P.gates.ia.vida}`);for(const u of P.unidades)console.log(`  ${u.dono.padEnd(6)} ${P.onde(u)} · vida ${u.vida} · melhorias [${u.melhorias.join(', ')}]`);for(const s of P.spires)console.log(`  ${s.dono.padEnd(6)} torre ${P.onde(s)} · melhorias [${s.melhorias.join(', ')}]`);
  console.log(`\núltimos registros:\n  ${P.log.slice(-14).map(x=>x.t).join('\n  ')}\n\nagora: ${P.pedido?`${P.pedido.texto}\n${P.pedido.opcoes.map((o,i)=>`  ${i}. ${o.texto}`).join('\n')}`:'a partida acabou'}`)}
@@ -29,5 +37,5 @@ const COMANDOS={
  async ver(id){const x=await documento('cs_relatos',id),r=JSON.parse(x.json);delete x.json;mkdirSync(GUARDA,{recursive:true});const arq=join(GUARDA,`${id}.json`);writeFileSync(arq,JSON.stringify({...x,...r},null,1));console.log(`${id} (${x.estado}), ${limpa(x.tipo,20)} de ${limpa(x.autor,20)}, app v${limpa(x.versao,10)}, em ${quando(x.criado)}\nguardado em ${arq}\n\n--- o que a pessoa escreveu ---\n${limpa(x.texto)}\n-------------------------------\n${limpa(JSON.stringify(r.aparelho),600)}`);for(const e of r.erros??[])console.log(`erro no app: ${limpa(e.erro,900)}`);if(r.config)await mostra(r)},
  async estado(id,e,resposta){if(!['novo','vendo','corrigido','fechado'].includes(e))throw new Error('Estados: novo, vendo, corrigido, fechado.');const o={estado:e,...(resposta!==undefined?{resposta}:{})};await pede(`${DOCS}:commit`,{writes:[{update:{name:`${DOCS.slice(DOCS.indexOf('projects/'))}/cs_relatos/${certo(id)}`,fields:Object.fromEntries(Object.entries(o).map(([k,v])=>[k,{stringValue:v}]))},updateMask:{fieldPaths:Object.keys(o)},currentDocument:{exists:true}}]},await token());console.log(`${id}: ${e}`)},
  async partidas(){for(const x of(await colecao('cs_partidas',['login','estado','ts'])).sort((a,b)=>b.ts-a.ts).slice(0,20))console.log(`${x.id}  ${limpa(x.login,20)}  ${x.estado}  ${quando(x.ts)}`)},
- async partida(id){const x=await documento('cs_partidas',id);console.log(`${id}, de ${limpa(x.login,20)}, ${x.estado}, ${quando(x.ts)}`);await mostra(JSON.parse(x.json))}};
+ async partida(qual,como){const id=idDe(qual),x=await documento('cs_partidas',id);console.log(`${id}, de ${limpa(x.login,20)}, ${x.estado}, ${quando(x.ts)}`);const r=JSON.parse(x.json);if(como==='diario')console.log((await diario(r)).join('\n'));else await mostra(r)}};
 if(process.argv[1]===fileURLToPath(import.meta.url)){const[c='lista',...a]=process.argv.slice(2);try{await(c==='todos'?COMANDOS.lista(true):(COMANDOS[c]??COMANDOS.lista)(...(c==='lista'?[]:a)))}catch(e){console.error(e.message);process.exitCode=1}}

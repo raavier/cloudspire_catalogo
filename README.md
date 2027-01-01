@@ -30,6 +30,18 @@ A chave do GitHub, em `segredos/github`, é só de leitura e precisa alcançar o
 
 `cloudspire_catalogo_dados` (privado) é gerado pelo projeto `cloudspire`, com `tools/catalogador/exportar.py`. Para atualizar: exportar e dar push lá. O app percebe a versão nova ao abrir, sem publicar de novo.
 
+## Ler uma partida pelo ID
+
+Toda partida tem um ID e um endereço, `https://torre-das-nuvens.web.app/jogo/#p/<id>`, que abre direto nela. O ID aparece também na tela da partida e na lista. Quando alguém mandar o ID ou o endereço, comece por aqui, antes de perguntar o que aconteceu:
+
+```
+node ferramentas/relatos.mjs partidas              # as mais recentes
+node ferramentas/relatos.mjs partida <id>          # como está agora
+node ferramentas/relatos.mjs partida <id> diario   # tudo o que aconteceu, com cada escolha
+```
+
+A ferramenta só lê, com a conta do robô de ajuda, e refaz a partida com o motor deste repositório.
+
 ## Testar e publicar
 
 ```

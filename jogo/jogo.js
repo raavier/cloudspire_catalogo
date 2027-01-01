@@ -24,7 +24,16 @@ function guarda() { if (revendo) return; D = { ...D, config: P.config, respostas
 
 // ---- começo
 const cenario = () => P.cen;
-function inicio(nota) { para(); P = null; D = null; I.mostra(nota); }
+function inicio(nota) { para(); P = null; D = null; if (location.hash) history.replaceState(null, '', location.pathname); I.mostra(nota); }
+// O endereço #p/<id> abre direto naquela partida. Lê a conta antes, para não abrir uma cópia velha deste aparelho.
+const doEndereco = () => /^#p\/([a-z0-9]{4,20})$/.exec(location.hash)?.[1];
+async function vai(id) {
+  const l = await O.lista().catch(() => O.noAparelho()); if (doEndereco() !== id) return; const d = l.find(x => x.id === id); if (d && C.jogo[d.cenario]) return continua(d);
+  inicio(); dialogo(el('h2', {}, 'Não consegui abrir esta partida'), el('p', {}, 'Nenhuma partida sua tem o ID ', el('b', {}, id), '. Ela pode ser de outra conta ou ainda estar só no aparelho em que foi jogada.'));
+}
+addEventListener('hashchange', () => { const id = doEndereco(); if (C && id && id !== D?.id) vai(id); });
+/** Copia o endereço da partida, que traz o ID. */
+async function copiaEndereco(b) { O.envia(); const t = `${location.origin}${location.pathname}#p/${D.id}`; try { await navigator.clipboard.writeText(t); poe(b, 'Endereço copiado'); } catch { dialogo(el('h2', {}, 'Copie este endereço'), el('textarea', { rows: 3, readonly: true }, t)); } }
 function nova(k, { campanha, renown, vantagens, leva }) {
   const J = C.jogo[k], config = { cenario: k, semente: crypto.getRandomValues(new Uint32Array(1))[0], revisao: REVISAO, ...(J.herda ? { renown } : {}), ...(vantagens ? { vantagens } : {}), ...(leva ? { leva } : {}) };
   const [p, linhas] = filma(() => new PartidaFilmada(C, config)); P = p; revendo = false; D = { v: 1, id: O.novoId(), cenario: k, campanha: campanha || O.novoId(), criada: Date.now() }; I.escolhe(D.campanha); guarda(); abre(); if (linhas.length) toca(cenas(linhas, linhas[0].E));
@@ -39,7 +48,7 @@ function daAntiga(g) { const p = new PartidaFilmada(C, g.config, g.respostas); r
 O.ouve(s => { if (I.visivel()) return I.pinta(); const e = $('#nuvem'); if (e) { e.className = s; e.title = I.situacao(s); } }, d => {
   if (!P || D?.id !== d.id) return I.pinta(); continua(d); dialogo(el('h2', {}, 'Esta partida avançou em outro aparelho'), el('p', {}, 'Ela foi atualizada para o ponto mais recente. A última escolha feita aqui não valeu.'));
 });
-function abre() { $('#vInicio').hidden = true; $('#vJogo').hidden = false; ultimo = null; foco = null; pendente = null; K.usa(P, C); T.usa(P, C, mostraCorpo); U.usa(P, C, mostraCorpo); M.prepara(P, C, { toca: tocaHex, sobre: sobreHex, ficha: fichaDoHex }); E = retrato(P); M.mostra(E); M.enquadra(); desenha(); M.foca(alvosDoPedido().length ? alvosDoPedido() : [heroiEm()], true); }
+function abre() { history.replaceState(null, '', `#p/${D.id}`); $('#vInicio').hidden = true; $('#vJogo').hidden = false; ultimo = null; foco = null; pendente = null; K.usa(P, C); T.usa(P, C, mostraCorpo); U.usa(P, C, mostraCorpo); M.prepara(P, C, { toca: tocaHex, sobre: sobreHex, ficha: fichaDoHex }); E = retrato(P); M.mostra(E); M.enquadra(); desenha(); M.foca(alvosDoPedido().length ? alvosDoPedido() : [heroiEm()], true); }
 const heroiEm = () => P.unidades.find(u => u.dono === 'eu' && P.heroi(u))?.h || P.gate('eu'), alvosDoPedido = () => [...new Set(P.pedido?.opcoes.flatMap(o => [o.hex, o.de]).filter(Boolean) || [])];
 
 // ---- cenas: o que aconteceu, um passo de cada vez
@@ -189,7 +198,7 @@ function mesa() {
     dobra('jogo', 'Torres e landmarks', el('div', { class: 'fichas' }, [...P.spires, ...P.marcos.filter(m => m.aberto)].map(f))),
     dobra('meu', 'O que é seu', (P.config.vantagens?.usa || []).map(id => P.cen.vantagens.find(v => v.id === id)).map(v => el('div', { class: 'tal' }, el('b', {}, `Vantagem: ${v.nome}`), el('p', {}, v.texto, ['reprioritize', 'inside'].includes(v.id) && el('b', {}, P.vantagens.has(v.id) ? ' Ainda não usada.' : ' Já usada.'), v.id === 'hired' && P.protegida && el('b', {}, ` Protegido: ${P.protegida}.`)))), el('div', { class: 'fichas' }, P.casas.map(f), P.meus.map(p)), P.terras.map(t => el('p', {}, `Earthscape ${P.terra(t).numero} por colocar.`)), [...P.ativasReliquias.map(id => [id, 'Ligada agora: vale até o fim da wave.']), ...P.minhasReliquias.map(id => [id, P.carta(id).duracao === 'Ongoing' ? 'Já está valendo.' : P.carta(id).duracao === 'Entire Wave' ? 'Guardada, ainda não usada: ligue no começo do seu turno, na Batalha.' : 'Guardada: ainda não usada.'])].map(([id, diz]) => el('div', { class: 'tal' }, el('b', {}, `Relíquia: ${P.carta(id).nome}`), ' ', selo(daCarta(P.carta(id))), el('p', {}, cartaPt(id), ' ', el('b', {}, diz)))), av.map(([e, a]) => el('div', { class: 'tal' }, el('b', {}, `${e.nome}: ${a.nome}`), el('p', {}, rico(a.pt || a.texto)))), !P.casas.length && !P.meus.length && !P.terras.length && !P.minhasReliquias.length && !P.ativasReliquias.length && !av.length && el('p', { class: 'peq' }, 'Nada guardado ainda.')),
     dobra('loja', 'Market', el('div', { class: 'fichas' }, P.oferta.map(p)), P.baralhoTerras.length ? el('p', { class: 'peq' }, `Earthscape à venda: ${P.terra(P.baralhoTerras.at(-1)).numero}, por 2 Source.`) : null),
-    Object.assign(I.sobre(P.cen), { open: abertas.has('cen'), ontoggle: lembra('cen') }), dobra('log', 'Diário completo', el('ol', { class: 'diario' }, doNovo(P.log).map(linha))), dobra('ritmo', 'Ritmo do jogo', seletor(), caixaAviso()), O.naConta() && el('button', { class: 'op', id: 'bRelataJ', onclick: relata }, 'Relatar, sugerir ou elogiar'));
+    Object.assign(I.sobre(P.cen), { open: abertas.has('cen'), ontoggle: lembra('cen') }), dobra('log', 'Diário completo', el('ol', { class: 'diario' }, doNovo(P.log).map(linha))), dobra('ritmo', 'Ritmo do jogo', seletor(), caixaAviso()), el('div', { class: 'qual' }, el('p', {}, 'ID desta partida: ', el('b', { class: 'id' }, D.id)), el('p', { class: 'peq' }, 'Com ele, quem ajuda você lê tudo o que aconteceu e como ela está agora.'), el('button', { id: 'bCopiaId', onclick: e => copiaEndereco(e.currentTarget) }, 'Copiar o endereço')), O.naConta() && el('button', { class: 'op', id: 'bRelataJ', onclick: relata }, 'Relatar, sugerir ou elogiar'));
 }
 function topo() {
   const w = Math.max(1, E.wave), i = FASES.findIndex(f => f[0] === E.fase), m = (c, t, v) => el('span', { class: 'medida ' + c, title: t }, icone(c), el('b', {}, String(v)), el('small', {}, t));
@@ -215,4 +224,4 @@ function travou(e) {
   dialogo(el('h2', {}, 'O jogo travou nesta escolha'), el('p', {}, 'A partida voltou para antes dela. Se puder, relate: a jogada vai junto.'), O.naConta() && el('button', { class: 'op', onclick: () => Relato.janela(r, VERSAO) }, 'Relatar este problema'));
 }
 
-Conta.abre(async () => { $('#carga').hidden = false; try { C = await lerCatalogo(); if (!C.jogo) throw new Error('Os dados do jogo ainda não chegaram. Tente de novo daqui a pouco.'); I.usa(C, { abre: continua, nova, motor: REVISAO }, VERSAO); O.migra(daAntiga); inicio(); } catch (e) { console.error(e); $('#carga').textContent = e.message; } });
+Conta.abre(async () => { $('#carga').hidden = false; try { C = await lerCatalogo(); if (!C.jogo) throw new Error('Os dados do jogo ainda não chegaram. Tente de novo daqui a pouco.'); I.usa(C, { abre: continua, nova, motor: REVISAO }, VERSAO); O.migra(daAntiga); const id = doEndereco(); if (id) await vai(id); else inicio(); } catch (e) { console.error(e); $('#carga').textContent = e.message; } });

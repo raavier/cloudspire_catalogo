@@ -1,0 +1,6 @@
+// A ferramenta que lê uma partida pelo ID (ferramentas/relatos.mjs): acha o ID no endereço e conta tudo o que aconteceu.
+import test from 'node:test'; import assert from 'node:assert/strict'; import { readFileSync } from 'node:fs';
+import { idDe, diario } from '../../ferramentas/relatos.mjs'; import { Partida } from '../motor/partida.js';
+const C = JSON.parse(readFileSync(process.env.CS_DADOS ?? new URL('../../../cloudspire_catalogo_dados/catalogo.json', import.meta.url), 'utf8'));
+test('o ID vem sozinho ou no endereço', () => { assert.equal(idDe('abc123def4'), 'abc123def4'); assert.equal(idDe('https://torre-das-nuvens.web.app/jogo/#p/abc123def4'), 'abc123def4'); for (const x of ['', undefined, '../x', 'ABC123']) assert.throws(() => idDe(x)); });
+test('o diário traz cada escolha e cada linha do jogo', async () => { const config = { cenario: 'ignition', semente: 7 }, P = new Partida(C, config); let r = 7; for (let i = 0; i < 60 && !P.fim; i++) { r = (r * 1103515245 + 12345) & 0x7fffffff; P.responder((r >> 8) % P.pedido.opcoes.length); } const l = await diario({ config, respostas: [...P.respostas] }, C); assert.equal(l.filter(x => x.startsWith(' → ')).length, P.respostas.length); assert.deepEqual(l.filter(x => !x.startsWith(' → ')), P.log.map(x => '   ' + x.t)); assert(!/undefined|NaN|\[object/.test(l.join())); });
